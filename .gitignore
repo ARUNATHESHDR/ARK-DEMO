@@ -9,6 +9,7 @@ Thumbs.db
 .env.local
 .env.*.local
 *.env
+/backend/.env
 
 # Python / Backend
 __pycache__/
