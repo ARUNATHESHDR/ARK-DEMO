@@ -57,6 +57,15 @@ export const startInterview = (payload) =>
 export const answerInterview = (payload) =>
   apiRequest('/interview/answer', 'POST', payload);
 
+export const fetchInterviewHistory = () =>
+  apiRequest('/interview/history', 'GET');
+
+export const fetchInterviewDetail = (id) =>
+  apiRequest(`/interview/history/${id}`, 'GET');
+
+export const deleteInterview = (id) =>
+  apiRequest(`/interview/history/${id}`, 'DELETE');
+
 // ---- Discovery ----
 export const fetchHackathons = (query) =>
   apiRequest('/discover/hackathons', 'POST', { query });

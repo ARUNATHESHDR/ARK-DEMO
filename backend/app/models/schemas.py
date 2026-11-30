@@ -71,6 +71,8 @@ class InterviewStartResponse(BaseModel):
     total_questions: int
     interviewer_message: str
     audio_base64: Optional[str] = None
+    degraded: bool = False  # True when practice questions are used because the AI is unavailable
+    notice: Optional[str] = None
 
 
 class InterviewAnswerRequest(BaseModel):
@@ -88,6 +90,8 @@ class InterviewAnswerResponse(BaseModel):
     next_question: Optional[str] = None
     final_report: Optional[Dict[str, Any]] = None
     audio_base64: Optional[str] = None
+    degraded: bool = False
+    notice: Optional[str] = None
 
 
 # ---- Discovery ----

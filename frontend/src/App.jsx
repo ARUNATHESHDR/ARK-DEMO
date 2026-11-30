@@ -5,6 +5,7 @@ import Landing from './pages/Landing.jsx'
 import Resume from './pages/Resume.jsx'
 import Vault from './pages/Vault.jsx'
 import Interview from './pages/Interview.jsx'
+import InterviewHistory from './pages/InterviewHistory.jsx'
 import Progress from './pages/Progress.jsx'
 import Courses from './pages/Courses.jsx'
 import Login from './pages/Login.jsx'
@@ -15,6 +16,7 @@ export const ROUTES = {
   resume: Resume,
   vault: Vault,
   interview: Interview,
+  interviews: InterviewHistory,
   progress: Progress,
   courses: Courses,
   hackathons: Hackathons,
