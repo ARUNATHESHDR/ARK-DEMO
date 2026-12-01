@@ -17,6 +17,7 @@ from app.models.schemas import (
     SaveTailoredResumeRequest,
     SuggestionItem,
 )
+from app.services.resume_profile import is_error_placeholder
 
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
@@ -50,6 +51,7 @@ def parse_and_tailor(
     resume_text: str,
     github_username: str = "",
     leetcode_username: str = "",
+    job_description: str = "",
     use_code_mode: Optional[bool] = None,
 ):
     prompt = f"""
@@ -57,6 +59,8 @@ You are an elite Senior Staff SWE (20+ years experience).
 Tailor the candidate's uploaded resume for the role: "{aimed_role}" at target company: "{target_company or 'Top Tech'}".
 Candidate GitHub: {github_username or 'None'}
 Candidate LeetCode: {leetcode_username or 'None'}
+Job Description:
+{job_description}
 
 Candidate Uploaded Resume:
 {resume_text}
@@ -97,9 +101,9 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
         "Agent requested another tool call after the two allowed Code Mode execution rounds.",
         "Agent reached the Code Mode request limit without a final response.",
     )
-    if raw_output.startswith(agent_failure_prefixes):
+    if raw_output.startswith(agent_failure_prefixes) or is_error_placeholder(raw_output):
         raise HTTPException(status_code=502, detail=raw_output)
-    
+
     json_match = re.search(r"\{.*\}", raw_output, re.DOTALL)
     data = {}
     if json_match:
@@ -141,6 +145,7 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
         resume_text=req.resume_text,
         github_username=req.github_username or "",
         leetcode_username=req.leetcode_username or "",
+        job_description=req.job_description or "",
         use_code_mode=req.use_code_mode,
     )
 
@@ -257,6 +262,8 @@ async def get_resume_history(db: AsyncSession = Depends(get_db)):
 
 @router.post("/save")
 async def save_custom_tailored_resume(req: SaveTailoredResumeRequest, db: AsyncSession = Depends(get_db)):
+    if is_error_placeholder(req.tailored_text):
+        raise HTTPException(status_code=400, detail="Cannot save empty or error-placeholder text as a Tailored Vault Markdown resume.")
     record = TailoredResume(
         aimed_role=req.aimed_role,
         target_company=req.target_company or "",

@@ -1,16 +1,20 @@
 import asyncio
+import json
 import logging
 import re
 
 import httpx
 from bs4 import BeautifulSoup
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.resume import extract_text_from_upload
-from app.models.schemas import DiscoveryRequest, JobSearchRequest
+from app.core.database import get_db
+from app.models.db_models import TailoredResume
+from app.models.schemas import DiscoveryRequest, JobSearchRequest, VaultJobSearchRequest
 from app.sdk.ark_tools import web_search
-from app.services.job_service import match_jobs_to_resume, rank_jobs, search_jobs
-from app.services.resume_profile import extract_resume_profile
+from app.services.job_service import search_jobs, rank_jobs, match_jobs_to_resume
+from app.services.resume_profile import extract_resume_profile, is_error_placeholder
 
 router = APIRouter(prefix="/discover", tags=["Discovery"])
 logger = logging.getLogger(__name__)
@@ -347,44 +351,30 @@ async def find_hackathons(req: DiscoveryRequest):
     }
 
 
-COURSE_PLATFORMS = [
-    ("Coursera", "coursera.org"),
-    ("Udemy", "udemy.com"),
-    ("freeCodeCamp", "freecodecamp.org"),
-]
-
-
 @router.post("/courses")
 async def find_courses(req: DiscoveryRequest):
     topic = (req.query or req.aimed_role or "software engineering").strip()[:100]
+    platforms = [("Coursera", "coursera.org"), ("Udemy", "udemy.com"), ("freeCodeCamp", "freecodecamp.org")]
     courses, seen = [], set()
-    for platform, domain in COURSE_PLATFORMS:
+    for platform, domain in platforms:
         found = False
-        for q in (f"{topic} course site:{domain}", f"{topic} {platform} course"):
+        for query in (f"{topic} course site:{domain}", f"{topic} {platform} course"):
             try:
-                results = web_search(q, max_results=5)
+                results = web_search(query, max_results=5)
             except Exception:
                 continue
-            for r in results or []:
-                url = (r.get("url") or "").strip()
-                title = (r.get("title") or "").strip()
-                if not url or not title or "error" in r:
+            for result in results or []:
+                url = (result.get("url") or "").strip()
+                title = (result.get("title") or "").strip()
+                if not url or not title or "error" in result or domain not in url.lower() or url in seen:
                     continue
-                if domain not in url.lower() or url in seen:
-                    continue  # only keep links that really belong to this platform
                 if "?query=" in url or "/search" in url:
-                    continue  # skip search-result pages, keep real course pages
+                    continue
                 seen.add(url)
-                courses.append({
-                    "id": f"{platform}-{len(courses)}",
-                    "title": title[:90],
-                    "platform": platform,
-                    "url": url,
-                    "q": topic,
-                })
+                courses.append({"id": f"{platform}-{len(courses)}", "title": title[:90], "platform": platform, "url": url, "q": topic})
                 found = True
             if found:
-                break  # the first query worked, so skip the backup query
+                break
     return {"courses": courses}
 
 
@@ -397,8 +387,8 @@ async def find_jobs(req: JobSearchRequest):
             location=req.location,
             remote_only=req.remote_only,
             limit=100,
+            skills=req.skills,
         )
-
         if req.skills:
             jobs = await rank_jobs(
                 skills=req.skills,
@@ -410,12 +400,36 @@ async def find_jobs(req: JobSearchRequest):
         else:
             jobs = jobs[:max(1, min(req.limit, 100))]
     except RuntimeError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="All job listing providers are unavailable.",
-        ) from exc
+        raise HTTPException(status_code=502, detail="All job listing providers are unavailable.") from exc
 
     return {"jobs": jobs, "total": len(jobs)}
+
+
+async def _discover_jobs_for_resume_text(
+    resume_text: str,
+    location: str = "",
+    remote_only: bool = False,
+    limit: int = 20,
+    empty_message: str = "No recognizable technical skills or role keywords were found in the uploaded resume.",
+):
+    profile = extract_resume_profile(resume_text)
+
+    if not profile["technical_skills"] and not profile["keywords"]:
+        return {
+            "profile": profile,
+            "jobs": [],
+            "total": 0,
+            "message": empty_message,
+        }
+
+    jobs = await match_jobs_to_resume(
+        profile=profile,
+        location=location,
+        remote_only=remote_only,
+        limit=limit,
+        resume_text=resume_text,
+    )
+    return {"profile": profile, "jobs": jobs, "total": len(jobs)}
 
 
 @router.post("/jobs/from-resume")
@@ -426,32 +440,68 @@ async def find_jobs_from_resume(
     limit: int = Form(20),
 ):
     contents = await file.read()
-    extracted_text = extract_text_from_upload(
-        file.filename or "",
-        contents,
-        pdf_only=True,
+    extracted_text = extract_text_from_upload(file.filename or "", contents, pdf_only=True)
+    return await _discover_jobs_for_resume_text(
+        resume_text=extracted_text,
+        location=location,
+        remote_only=remote_only,
+        limit=limit,
     )
-    profile = extract_resume_profile(extracted_text)
 
-    if not profile["technical_skills"] and not profile["keywords"]:
-        return {
-            "profile": profile,
-            "jobs": [],
-            "total": 0,
-            "message": "No recognizable technical skills or role keywords were found in the uploaded resume.",
-        }
+
+@router.post("/jobs/from-vault")
+async def find_jobs_from_vault(
+    req: VaultJobSearchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    record = await db.get(TailoredResume, req.resume_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Saved resume not found in Tailored Vault.")
 
     try:
-        jobs = await match_jobs_to_resume(
-            profile=profile,
-            location=location,
-            remote_only=remote_only,
-            limit=limit,
-        )
-    except RuntimeError as exc:
+        parsed = json.loads(record.tailored_json) if record.tailored_json else {}
+    except Exception:
         raise HTTPException(
-            status_code=502,
-            detail="All job listing providers are unavailable.",
-        ) from exc
+            status_code=400,
+            detail="Saved Tailored Vault resume data is malformed and cannot be parsed.",
+        )
 
-    return {"profile": profile, "jobs": jobs, "total": len(jobs)}
+    if not isinstance(parsed, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="Saved Tailored Vault resume data is malformed and cannot be parsed.",
+        )
+
+    markdown_text = parsed.get("full_tailored_text")
+    if not isinstance(markdown_text, str) or not markdown_text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The selected Tailored Vault resume has no saved Markdown content.",
+        )
+
+    if is_error_placeholder(markdown_text):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Tailored Vault entry #{record.id} contains a saved tailoring error placeholder "
+                f"({markdown_text.strip()[:80]}) instead of resume Markdown content. "
+                "Configure GROQ_API_KEY in backend/.env and generate a new tailored resume, or select a valid Vault entry."
+            ),
+        )
+
+    result = await _discover_jobs_for_resume_text(
+        resume_text=markdown_text,
+        location=req.location,
+        remote_only=req.remote_only,
+        limit=req.limit,
+        empty_message="No recognizable technical skills or role keywords were found in the selected Tailored Vault resume.",
+    )
+    return {
+        "vault_resume": {
+            "id": record.id,
+            "aimed_role": record.aimed_role,
+            "target_company": record.target_company,
+            "created_at": record.created_at.isoformat(),
+        },
+        **result,
+    }

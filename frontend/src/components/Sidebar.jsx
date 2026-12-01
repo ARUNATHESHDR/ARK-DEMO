@@ -1,4 +1,4 @@
-import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase } from 'lucide-react'
+import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck } from 'lucide-react'
 import Orb from './Orb.jsx'
 import useListen from '../hooks/useListen.js'
 import { useVoice } from '../voice.jsx'
@@ -7,6 +7,7 @@ const items = [
   ['home', Mountain, 'Base camp'],
   ['resume', FileText, 'Resume tailor'],
   ['jobs', Briefcase, 'Job discovery'],
+  ['applications', ClipboardCheck, 'Applications'],
   ['vault', Archive, 'Tailored vault'],
   ['interview', Mic, 'Mock interview'],
   ['interviews', History, 'Interview history'],

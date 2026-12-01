@@ -16,11 +16,9 @@ async function fetchBackend(endpoint, options) {
 function parseApiError(status, errText, prefix = 'API Error') {
   try {
     const parsed = JSON.parse(errText);
-    if (typeof parsed?.detail === 'string') {
-      return new Error(`${prefix} ${status}: ${parsed.detail}`);
-    }
+    if (typeof parsed?.detail === 'string') return new Error(`${prefix} ${status}: ${parsed.detail}`);
   } catch {
-    // ignore non-JSON body
+    // Keep the raw response for non-JSON failures.
   }
   return new Error(`${prefix} ${status}: ${errText}`);
 }
@@ -38,7 +36,7 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
   const response = await fetchBackend(endpoint, options);
   if (!response.ok) {
     const errText = await response.text();
-    throw parseApiError(response.status, errText);
+    throw new Error(`API Error ${response.status}: ${errText}`);
   }
   return response.json();
 }
@@ -49,6 +47,68 @@ export const fetchTrackerProgress = (handles) =>
 
 export const fetchStoredProfileStats = (platform, username) =>
   apiRequest(`/tracker/profiles/${encodeURIComponent(platform)}/${encodeURIComponent(username)}`);
+
+async function parseErrorDetail(response, fallbackMessage) {
+  let message = `${fallbackMessage} (${response.status})`;
+  try {
+    const data = await response.json();
+    if (data?.detail) {
+      message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+    }
+  } catch {
+    const errText = await response.text().catch(() => '');
+    if (errText) message = errText;
+  }
+  return message;
+}
+
+export const fetchApplications = async ({ status = '', q = '' } = {}) => {
+  const params = new URLSearchParams();
+  if (status && status !== 'All') params.set('status', status);
+  if (q && q.trim()) params.set('q', q.trim());
+  const qs = params.toString();
+  const response = await fetch(`${API_BASE}/tracker/applications${qs ? `?${qs}` : ''}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response, 'Failed to load saved applications'));
+  }
+  return response.json();
+};
+
+export const saveJobApplication = async (payload) => {
+  const response = await fetch(`${API_BASE}/tracker/applications`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const err = new Error(await parseErrorDetail(response, 'Failed to save job application'));
+    err.status = response.status;
+    throw err;
+  }
+  return response.json();
+};
+
+export const updateJobApplication = async (id, payload) => {
+  const response = await fetch(`${API_BASE}/tracker/applications/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response, 'Failed to update job application'));
+  }
+  return response.json();
+};
+
+export const deleteJobApplication = async (id) => {
+  const response = await fetch(`${API_BASE}/tracker/applications/${id}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorDetail(response, 'Failed to remove saved application'));
+  }
+  return response.json();
+};
 
 // ---- Resume ----
 export const tailorResume = (payload) =>
@@ -61,7 +121,7 @@ export const uploadAndTailorResume = async (formData) => {
   });
   if (!response.ok) {
     const errText = await response.text();
-    throw parseApiError(response.status, errText, 'Upload Error');
+    throw new Error(`Upload Error ${response.status}: ${errText}`);
   }
   return response.json();
 };
@@ -102,49 +162,61 @@ export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
 
 export const fetchJobs = (queryOrPayload, aimed_role) =>
-  apiRequest(
-    '/discover/jobs',
-    'POST',
-    queryOrPayload && typeof queryOrPayload === 'object'
-      ? queryOrPayload
-      : { query: queryOrPayload, aimed_role },
-  );
+  apiRequest('/discover/jobs', 'POST', queryOrPayload && typeof queryOrPayload === 'object'
+    ? queryOrPayload
+    : { query: queryOrPayload, aimed_role });
 
-export async function discoverJobsFromResume(formData) {
+export const discoverJobsFromResume = async (formData) => {
   const response = await fetchBackend('/discover/jobs/from-resume', {
     method: 'POST',
     body: formData,
   });
   if (!response.ok) {
-    const errText = await response.text();
-    throw parseApiError(response.status, errText, 'Resume job discovery failed');
+    let message = `Resume job discovery failed (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.detail) message = data.detail;
+    } catch {
+      const errText = await response.text().catch(() => '');
+      if (errText) message = errText;
+    }
+    throw new Error(message);
   }
   return response.json();
-}
+};
+
+export const discoverJobsFromVault = async (payload) => {
+  const response = await fetch(`${API_BASE}/discover/jobs/from-vault`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Tailored Vault job discovery failed (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.detail) message = data.detail;
+    } catch {
+      const errText = await response.text().catch(() => '');
+      if (errText) message = errText;
+    }
+    throw new Error(message);
+  }
+  return response.json();
+};
 
 // ---- Voice (ElevenLabs TTS, STT & Navigation) ----
-export const fetchVoiceStatus = () =>
-  apiRequest('/voice/status', 'GET');
-
-export const fetchVoices = () =>
-  apiRequest('/voice/voices', 'GET');
+export const fetchVoiceStatus = () => apiRequest('/voice/status', 'GET');
+export const fetchVoices = () => apiRequest('/voice/voices', 'GET');
 
 export async function synthesizeSpeech(text, { voiceId = null, modelId = null, signal = null } = {}) {
   const response = await fetchBackend('/voice/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      text,
-      voice_id: voiceId,
-      model_id: modelId,
-      format: 'mp3',
-    }),
+    body: JSON.stringify({ text, voice_id: voiceId, model_id: modelId, format: 'mp3' }),
     signal,
   });
-  if (!response.ok) {
-    const errText = await response.text();
-    throw parseApiError(response.status, errText, 'Voice TTS Error');
-  }
+  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice TTS Error');
   return response.blob();
 }
 

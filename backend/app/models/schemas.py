@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---- Tracker / Progress ----
@@ -14,19 +14,19 @@ class TrackerRequest(BaseModel):
     hackerrank_username: Optional[str] = None
 
 
-class CodingProfileSnapshotResponse(BaseModel):
-    platform: CodingPlatform
-    username: str
-    stats: Dict[str, Any]
-    fetched_at: datetime
-
-
 class TrackerResponse(BaseModel):
     github: Optional[Dict[str, Any]] = None
     leetcode: Optional[Dict[str, Any]] = None
     codechef: Optional[Dict[str, Any]] = None
     hackerrank: Optional[Dict[str, Any]] = None
     ai_analysis: str
+
+
+class CodingProfileSnapshotResponse(BaseModel):
+    platform: CodingPlatform
+    username: str
+    stats: Dict[str, Any]
+    fetched_at: datetime
 
 
 # ---- Resume ----
@@ -36,6 +36,7 @@ class ResumeTailorRequest(BaseModel):
     resume_text: str
     github_username: Optional[str] = None
     leetcode_username: Optional[str] = None
+    job_description: Optional[str] = ""
     use_code_mode: Optional[bool] = None
 
 
@@ -83,7 +84,7 @@ class InterviewStartResponse(BaseModel):
     total_questions: int
     interviewer_message: str
     audio_base64: Optional[str] = None
-    degraded: bool = False  # True when practice questions are used because the AI is unavailable
+    degraded: bool = False
     notice: Optional[str] = None
 
 
@@ -113,7 +114,7 @@ class DiscoveryRequest(BaseModel):
     platform: Optional[str] = None
     location: Optional[str] = Field(default=None, max_length=120)
 
-
+# ---- Job Search ----
 class JobSearchRequest(BaseModel):
     keyword: str = ""
     query: Optional[str] = None
@@ -125,12 +126,76 @@ class JobSearchRequest(BaseModel):
     limit: int = 20
 
 
+class VaultJobSearchRequest(BaseModel):
+    resume_id: int
+    location: str = ""
+    remote_only: bool = False
+    limit: int = 20
+
+
+# ---- Job Application Tracker ----
+ApplicationStatus = Literal[
+    "Saved",
+    "Applied",
+    "Interview",
+    "Assessment",
+    "Offer",
+    "Rejected",
+    "Withdrawn",
+]
+
+
+class JobApplicationCreate(BaseModel):
+    job_title: str
+    company: str = ""
+    job_url: str
+    source: str = ""
+    location: str = ""
+    description: str = ""
+    status: ApplicationStatus = "Saved"
+    date_applied: Optional[str] = None
+    notes: str = ""
+
+    @field_validator("job_title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("job_title cannot be empty")
+        return cleaned
+
+    @field_validator("date_applied")
+    @classmethod
+    def validate_date_applied(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        date.fromisoformat(v.strip())
+        return v.strip()
+
+
+class JobApplicationUpdate(BaseModel):
+    status: Optional[ApplicationStatus] = None
+    date_applied: Optional[str] = None
+    notes: Optional[str] = None
+
+    @field_validator("date_applied")
+    @classmethod
+    def validate_date_applied(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return ""
+        date.fromisoformat(cleaned)
+        return cleaned
+
+
 # ---- Voice (ElevenLabs TTS / STT / Navigation) ----
 class TTSRequest(BaseModel):
     text: str
     voice_id: Optional[str] = None
     model_id: Optional[str] = None
-    format: str = "mp3"  # "mp3" | "base64"
+    format: str = "mp3"
 
 
 class STTResponse(BaseModel):
