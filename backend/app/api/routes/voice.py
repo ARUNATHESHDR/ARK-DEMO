@@ -34,6 +34,7 @@ ROUTE_LABELS = {
     "interviews": "Interview History",
     "progress": "Progress Tracker",
     "courses": "Courses & Skills",
+    "jobs": "Job Discovery",
     "hackathons": "Hackathons",
     "login": "Profile & Account",
 }
@@ -70,7 +71,7 @@ async def resolve_navigation(transcript: str) -> Dict[str, Any]:
         return {
             "route": "home",
             "label": ROUTE_LABELS["home"],
-            "reply": "I didn't catch a command. You can ask to open resume tailor, mock interviews, progress, courses, or hackathons.",
+            "reply": "I didn't catch a command. You can ask to open resume tailor, job discovery, mock interviews, progress, courses, or hackathons.",
             "params": params,
         }
 
@@ -87,6 +88,8 @@ async def resolve_navigation(transcript: str) -> Dict[str, Any]:
         route = "progress"
     elif re.search(r"\b(hackathon|hackathons|devpost|devfolio|unstop|competition|events?)\b", lower):
         route = "hackathons"
+    elif re.search(r"\b(job|jobs|career|careers|employment|vacancies)\b", lower):
+        route = "jobs"
     elif re.search(r"\b(course|courses|learn|certification|udemy|coursera|freecodecamp|study|skill)\b", lower):
         route = "courses"
     elif re.search(r"\b(login|sign\s*in|sign\s*up|signup|profile|account)\b", lower):
@@ -116,7 +119,7 @@ async def _llm_route_fallback(text: str) -> str:
         return "courses"
     prompt = (
         "Classify the user's navigation command into exactly one route key from this list: "
-        "home, resume, vault, interview, interviews, progress, courses, hackathons, login.\n"
+        "home, resume, vault, interview, interviews, progress, courses, jobs, hackathons, login.\n"
         f"Command: {text[:300]}\n"
         'Return ONLY JSON: {"route": "<key>"}'
     )

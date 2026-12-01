@@ -57,6 +57,7 @@ Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and inter
 3. **Job Discovery (`/discover/jobs`)**
    * Aggregates live listings from Himalayas, Arbeitnow, and Jobicy, with keyword, location, remote-only, and optional skills/preferences ranking filters.
    * `/discover/jobs/from-resume` extracts skills from an uploaded PDF or text resume and ranks matching listings; provider outages are returned as an explicit error.
+   * The frontend job board is available from the sidebar and supports keyword/location search, remote filtering, and resume matching.
 4. **Course & Certification Discovery (`/discover/courses`)**
    * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 5. **Hackathon Discovery (`/discover/hackathons`)**
@@ -97,7 +98,7 @@ Profile snapshots are keyed globally by platform and username; ARK authenticatio
 ### 5. Job Discovery
 - [x] FastAPI `/discover/jobs` endpoint with live listings, filters, and optional skills/preferences ranking
 - [x] FastAPI `/discover/jobs/from-resume` endpoint with resume skill extraction and matching
-- [ ] Frontend job board UI
+- [x] Frontend job board UI with keyword search, remote/location filters, and resume matching
 
 ### 6. Coding Progress Tracker
 - [x] FastAPI `/tracker/progress` endpoint

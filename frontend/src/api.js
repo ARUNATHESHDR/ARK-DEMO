@@ -88,8 +88,26 @@ export const fetchHackathons = (query) =>
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
 
-export const fetchJobs = (query, aimed_role) =>
-  apiRequest('/discover/jobs', 'POST', { query, aimed_role });
+export const fetchJobs = (queryOrPayload, aimed_role) =>
+  apiRequest(
+    '/discover/jobs',
+    'POST',
+    queryOrPayload && typeof queryOrPayload === 'object'
+      ? queryOrPayload
+      : { query: queryOrPayload, aimed_role },
+  );
+
+export async function discoverJobsFromResume(formData) {
+  const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Resume job discovery failed');
+  }
+  return response.json();
+}
 
 // ---- Voice (ElevenLabs TTS, STT & Navigation) ----
 export const fetchVoiceStatus = () =>
