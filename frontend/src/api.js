@@ -82,8 +82,8 @@ export const deleteInterview = (id) =>
   apiRequest(`/interview/history/${id}`, 'DELETE');
 
 // ---- Discovery ----
-export const fetchHackathons = (query) =>
-  apiRequest('/discover/hackathons', 'POST', { query });
+export const fetchHackathons = (query, location) =>
+  apiRequest('/discover/hackathons', 'POST', { query, location });
 
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
