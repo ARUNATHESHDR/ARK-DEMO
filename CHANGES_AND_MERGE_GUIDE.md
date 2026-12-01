@@ -19,7 +19,7 @@ This document summarizes all changes implemented on this branch and explains how
    - `GET /voice/voices`: Lists voices from ElevenLabs.
    - `POST /voice/tts`: Returns `audio/mpeg` bytes (or JSON `audio_base64` when `format: "base64"`).
    - `POST /voice/stt`: Accepts `multipart/form-data` audio file and returns transcribed text from ElevenLabs Scribe.
-   - `POST /voice/navigate` & `POST /voice/navigate/audio`: Resolves spoken/typed commands to ARK routes (`home`, `resume`, `vault`, `interview`, `interviews`, `progress`, `courses`, `hackathons`, `login`) plus interview seed parameters (`company`, `round_type`), and returns an ElevenLabs TTS confirmation clip.
+   - `POST /voice/navigate` & `POST /voice/navigate/audio`: Resolves spoken/typed commands to ARK routes (`home`, `resume`, `vault`, `interview`, `interviews`, `progress`, `courses`, `jobs`, `hackathons`, `login`) plus interview seed parameters (`company`, `round_type`), and returns an ElevenLabs TTS confirmation clip.
 4. **Frontend Voice Hooks & Context (`frontend/src/api.js`, `frontend/src/hooks/useSpeech.js`, `frontend/src/hooks/useListen.js`, `frontend/src/voice.jsx`, `frontend/src/App.jsx`)**
    - `useSpeech.js` replaces `window.speechSynthesis` with ElevenLabs `/voice/tts` and `audio_base64` playback, wired to a Web Audio `AnalyserNode` for real audio-level `Orb` metering.
    - `useListen.js` replaces `window.SpeechRecognition` with `MediaRecorder` + ElevenLabs `/voice/stt` (and optional `onAudio` passthrough for single-round-trip `/voice/navigate/audio`), plus live mic `AnalyserNode` metering for the Koi `Orb`.
@@ -46,6 +46,13 @@ This document summarizes all changes implemented on this branch and explains how
 - Added `start.sh` (macOS/Linux) and `start.bat` (Windows) to set up `backend/.venv`, install dependencies, initialize `backend/.env` from `.env.example`, start FastAPI (`:8000`) and Vite (`:5173`), and open the browser.
 - Added `pypdf>=4.0.0` and `beautifulsoup4>=4.12.0` to `backend/requirements.txt` (required by existing `resume.py` and `ark_tools.py`).
 
+### E. Live Job Discovery and Frontend Job Board
+- Added `backend/app/services/job_sources.py`, `job_service.py`, and `resume_profile.py` to fetch and normalize listings from Himalayas, Arbeitnow, and Jobicy; filter and rank results; and extract resume skills/keywords.
+- `POST /discover/jobs` accepts keyword/query, location, remote-only, skills, preferences, and result limit. It retains compatibility with the earlier `{query, aimed_role}` request.
+- `POST /discover/jobs/from-resume` accepts a PDF or TXT resume, extracts a profile, and returns matching listings. All-provider outages return HTTP 502; partial provider failures are logged while available listings are used.
+- Added `frontend/src/pages/Jobs.jsx`, linked from the sidebar and a visible **Find jobs** shortcut on the Landing page. The board supports keyword/location search, remote filtering, resume matching, match scores, and source links.
+- Added `jobs` to voice route resolution so spoken/typed navigation can open the Jobs page.
+
 ---
 
 ## 2. How to Preserve These Features When Merging Teammate Changes
@@ -59,7 +66,7 @@ When pulling or merging work from your teammate's branch, protect these integrat
 2. **Preserve `VoiceProvider` in `frontend/src/App.jsx`**
    - If your teammate adds new pages/routes to `ROUTES` in `App.jsx`:
      1. Keep `<VoiceProvider onNavigate={go}>` wrapping `<div className="shell">`.
-     2. Add any new route keys to `ROUTE_LABELS` and `resolve_navigation()` in `backend/app/api/routes/voice.py` so voice navigation supports their new pages too.
+     2. Add any new route keys to `ROUTE_LABELS` and `resolve_navigation()` in `backend/app/api/routes/voice.py` so voice navigation supports their new pages too. The `jobs` route is already registered.
 
 3. **Do not reintroduce browser `speechSynthesis` or `SpeechRecognition`**
    - Keep `frontend/src/hooks/useSpeech.js` (ElevenLabs TTS) and `frontend/src/hooks/useListen.js` (MediaRecorder + ElevenLabs STT) intact.
@@ -71,9 +78,10 @@ When pulling or merging work from your teammate's branch, protect these integrat
 
 5. **Preserve layout CSS classes when adding or editing pages**
    - Wrap new workspace pages in `<section className="pond pg" ref={pond}><div className="pg-in">...</div></section>` (scrollable) or `<section className="pond pg fixed-pg" ref={pond}><div className="pg-in fixed">...</div></section>` (split-pane fixed viewport).
+   - Keep `Jobs.jsx` registered in `frontend/src/App.jsx`, reachable from `Sidebar.jsx`, and exposed through the Landing page's **Find jobs** shortcut.
    - For two-column list + detail pages (like `Vault` / `InterviewHistory`), use `.split-view`, `.split-list`, and `.split-detail` / `.split-detail-body` instead of `.ivx` (which puts the fixed-width column on the right).
    - Keep `min-height: 0` on flex/grid containers that hold scrollable areas so inner scrolling stays functional.
 
 6. **Keep `start.sh`, `start.bat`, and `requirements.txt` in sync**
-   - If your teammate adds new Python imports or npm packages, add them to `backend/requirements.txt` or `frontend/package.json`. Both `start.sh` (using `.requirements.stamp` / `.install.stamp`) and `start.bat` will automatically install them on next run.
+   - If your teammate adds new Python imports or npm packages, add them to `backend/requirements.txt` or `frontend/package.json`. `start.sh` tracks the backend requirements and frontend package/lock files; `start.bat` verifies backend requirements and runs `npm install` when launched.
    - Keep `backend/.env` and `backend/ark.db` untracked (covered by `.gitignore`).

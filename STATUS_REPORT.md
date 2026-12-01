@@ -9,35 +9,43 @@ After this audit snapshot, the optional coding-profile submission and persistenc
 
 Validation since the audit: the frontend production build passed. An isolated in-memory SQLite API test with mocked providers passed for blank input, all four profile types, snapshot retrieval, upsert, and provider-error handling. This did **not** retest live platform APIs, Groq, or the prior rate-limit failures described below. Treat the original audit results as a dated snapshot, not verification of the updated route's live external behavior.
 
+## Current implementation update — December 1, 2026
+
+- Job discovery now uses the Himalayas, Arbeitnow, and Jobicy providers through `job_sources.py` and `job_service.py`. `POST /discover/jobs` supports keyword/location/remote filters and optional skills/preferences ranking; `POST /discover/jobs/from-resume` extracts skills from PDF/TXT uploads and returns ranked matches.
+- The `Jobs.jsx` frontend is available from the sidebar and the Landing page's **Find jobs** shortcut. The home shortcut was verified in a browser to open `/#jobs`. Voice navigation also resolves job-search commands to that page.
+- Checks after these additions: frontend production build; backend syntax and OpenAPI checks; mocked job filtering/matching and total-provider-failure handling. No live job-provider calls were made, so current listing availability/freshness remains unverified.
+- This implementation does not connect the FastAPI routes or Groq Code Mode to the standalone MCP servers. The old route inventory and live API results below are audit-time observations; see `ARCHITECTURE.md` and `README.md` for the maintained project layout and user-facing behavior.
+
 ## Executive summary
 
-ARK's FastAPI app starts and its frontend builds. Two standalone stdio MCP servers are present and advertise seven tools, but **the in-app Groq agent is not an MCP client**. Its current Code Mode is a Groq function call that runs model-generated Python in a subprocess. Progress and discovery routes call SDK functions directly.
+ARK's FastAPI app and frontend build. Two standalone stdio MCP server modules are present, but **the in-app Groq agent is not an MCP client**. Its current Code Mode is a Groq function call that runs model-generated Python in a subprocess. Progress and hackathon/course discovery use SDK functions directly; job discovery uses dedicated provider services.
 
-Smoke tests found two concrete live failures: `/discover/hackathons` and `/tracker/progress` returned HTTP 500 because Groq rejected a request under the configured model's output-token-per-minute limit (limit 1,000; request estimate 1,032). The interview-start route returned HTTP 200 but indicated it had fallen back to canned questions. GitHub returned 403 for the unauthenticated profile test; LeetCode, CodeChef, HackerRank, and the DuckDuckGo search fallback returned data-shaped responses. These tests establish reachability/results, not the correctness or freshness of every returned field.
+The audit-time smoke tests found two concrete live failures: `/discover/hackathons` and `/tracker/progress` returned HTTP 500 because Groq rejected a request under the configured model's output-token-per-minute limit (limit 1,000; request estimate 1,032). The interview-start route returned HTTP 200 but indicated it had fallen back to canned questions. These are historical results from the audit run; they do not establish current live provider status.
 
 ## Summary table
 
 | Area | Observed status | Evidence |
 |---|---|---|
 | FastAPI startup and `/health` | **VERIFIED WORKING** | Uvicorn startup completed; `GET /health` returned `200 {"status":"ok","service":"ark-backend"}`. `backend/app/main.py::lifespan`, `health`. |
-| Frontend production build | **VERIFIED WORKING** | `npm --prefix frontend run build -- --outDir /tmp/ark-status-report-build-20261201` transformed 1,588 modules and exited successfully. |
+| Frontend production build | **VERIFIED WORKING** | Audit build transformed 1,588 modules; the later job-board build transformed 1,590 modules and exited successfully. |
 | Resume tailor/history | **VERIFIED WORKING in the audit run** | `/resume/tailor` returned 200 and validated as `ResumeTailorResponse`; `/resume/history` returned one row in the audit's in-memory database. This does not establish durable storage in the configured on-disk database. |
 | Interview start | **EXISTS BUT DEGRADED** | `/interview/start` returned 200 and a valid response model, but `degraded=true` and notice said the AI did not return questions; it used fallback practice questions. The suppressed cause is **UNVERIFIED**. |
 | Interview answer | **VERIFIED WORKING in the audit run** | `/interview/answer` returned 200 and validated as `InterviewAnswerResponse`; one synthetic answer received score 3 and the session remained unfinished. |
-| Job discovery | **VERIFIED WORKING, results not verified as active jobs** | `/discover/jobs` returned 200 with 8 search results; first result title was “Now Hiring: 4,000 Backend Software Engineer Jobs” from Indeed. Search snippets do not prove a listing is current or genuine. |
+| Job discovery | **IMPLEMENTED; current live provider data not verified** | Current source aggregates Himalayas, Arbeitnow, and Jobicy; supports search/ranking and PDF/TXT resume matching. Mocked behavior and route registration passed; no current live-provider call was made. The 8 search results below are from the earlier audit implementation and are historical. |
+| Jobs frontend | **VERIFIED IN BROWSER** | Sidebar and Landing **Find jobs** shortcut render; clicking the shortcut opened `/#jobs` and displayed the job board. |
 | Course discovery | **VERIFIED WORKING, enrichment not independently verified** | `/discover/courses` returned 200 with 5 results, first linked to Coursera. `hours` and `level` are generated/enriched fields without source validation. |
 | Hackathon discovery | **EXISTS BUT BROKEN for this live request** | `/discover/hackathons` returned 500. Uvicorn traceback shows an uncaught `groq.RateLimitError` for an estimated 1,032 output tokens against a 1,000 OTPM limit. |
 | Progress tracker | **AUDIT-TIME FAILURE; UPDATED LIVE STATUS UNVERIFIED** | The original `/tracker/progress` call returned 500 with a Groq output-token rate-limit failure. Since then, profile persistence/retrieval passed isolated tests with mocked providers; the updated route's live provider and Groq behavior was not retested. |
 | Standalone MCP servers | **VERIFIED: protocol/tool discovery works locally** | A Python MCP client initialized both stdio servers and listed all 4 coding-profile tools and all 3 discovery tools. `backend/app/mcp_servers/*.py`. |
 | MCP use by ARK's Groq agent | **MISSING** | No application MCP client/connection manager exists. `backend/app/agents/orchestrator.py::run_agent` sends a manually declared `execute_python` tool; routes call SDK functions or that Groq loop directly. |
-| Persistent database | **UNVERIFIED / no expected file found** | `backend/ark.db` was absent. The audit ran with in-memory SQLite; ORM-created tables matched the two SQLAlchemy models. The configured URL is `sqlite+aiosqlite:///./ark.db` (relative to process working directory). |
+| Persistent database | **Configured; durability not verified in the audit** | `backend/ark.db` was absent during the audit but is present in the current workspace. The audit used in-memory SQLite and did not verify persistence across a process restart. The configured URL is `sqlite+aiosqlite:///./ark.db` (relative to process working directory). |
 | Authentication | **EXISTS IN UI, NOT IMPLEMENTED in this backend** | `frontend/src/auth.jsx` calls port 3001; `frontend/src/pages/Login.jsx::submit` only navigates to home. FastAPI's OpenAPI document has no auth routes. |
 
 ## Phase 1 — Inventory
 
 ### Actual folder tree
 
-The tree below excludes `.git`, `.venv`, `node_modules`, and `__pycache__`. `frontend/dist` existed at audit time.
+The following tree is the inventory from the audit run; it excludes `.git`, `.venv`, `node_modules`, and `__pycache__`. Later additions are documented in the implementation update and `ARCHITECTURE.md`.
 
 ```text
 .
@@ -135,7 +143,15 @@ Routes were read from the FastAPI routers and cross-checked against the running 
 | `DELETE /interview/history/{session_id}` | Path `session_id: int` | dict | `backend/app/api/routes/interview.py::interview_delete` |
 | `POST /discover/hackathons` | `DiscoveryRequest` | dict (`events`) | `backend/app/api/routes/discovery.py::find_hackathons` |
 | `POST /discover/courses` | `DiscoveryRequest` | dict (`courses`) | `backend/app/api/routes/discovery.py::find_courses` |
-| `POST /discover/jobs` | `DiscoveryRequest` | dict (`jobs`) | `backend/app/api/routes/discovery.py::find_jobs` |
+| `POST /discover/jobs` | `JobSearchRequest` (also accepts prior `query`/`aimed_role` payloads) | dict (`jobs`, `total`) | `backend/app/api/routes/discovery.py::find_jobs` |
+| `POST /discover/jobs/from-resume` | Multipart `file`, `location`, `remote_only`, `limit` | dict (`profile`, `jobs`, `total`) | `backend/app/api/routes/discovery.py::find_jobs_from_resume` |
+| `GET /tracker/profiles/{platform}/{username}` | Path `platform`, `username` | `CodingProfileSnapshotResponse` | `backend/app/api/routes/tracker.py::get_profile_snapshot` |
+| `GET /voice/status` | None | dict | `backend/app/api/routes/voice.py::voice_status` |
+| `GET /voice/voices` | None | dict | `backend/app/api/routes/voice.py::get_voices` |
+| `POST /voice/tts` | `TTSRequest` | audio or JSON | `backend/app/api/routes/voice.py::text_to_speech` |
+| `POST /voice/stt` | Multipart audio file | `STTResponse` | `backend/app/api/routes/voice.py::speech_to_text_route` |
+| `POST /voice/navigate` | `VoiceNavigateRequest` | `VoiceNavigateResponse` | `backend/app/api/routes/voice.py::voice_navigate_text` |
+| `POST /voice/navigate/audio` | Multipart audio file/form fields | `VoiceNavigateResponse` | `backend/app/api/routes/voice.py::voice_navigate_audio` |
 | `POST /tracker/progress` | `TrackerRequest` | `TrackerResponse` | `backend/app/api/routes/tracker.py::check_progress` |
 
 ### Files in the requested backend areas
@@ -148,7 +164,11 @@ Routes were read from the FastAPI routers and cross-checked against the running 
 | `backend/app/agents/skills/researcher.md` | Prompt instructions for searching platforms and formatting research results. |
 | `backend/app/agents/skills/resume_tailor.md` | Prompt instructions for ATS-friendly resume tailoring. |
 | `backend/app/sdk/ark_tools.py` | Direct HTTP/API/scraping adapters for coding profiles and web search. |
-| `backend/app/services/voice_service.py` | Calls ElevenLabs TTS when an API key is configured; returns base64 audio or `None`. |
+| `backend/app/services/job_sources.py` | Fetches and normalizes live job listings from Himalayas, Arbeitnow, and Jobicy; failures propagate to the aggregator. |
+| `backend/app/services/job_service.py` | Deduplicates, validates, filters, and ranks job listings, including resume-based matching. |
+| `backend/app/services/resume_profile.py` | Extracts recognized skills, keywords, and resume sections for job matching. |
+| `backend/app/services/voice_service.py` | Provides ElevenLabs TTS, STT, and voice listing; raises `VoiceServiceError` for configuration/provider failures. |
+| `backend/app/api/routes/voice.py` | Exposes voice status, voice listing, TTS/STT, and route navigation, including the Jobs route. |
 | `backend/app/models/db_models.py` | SQLAlchemy models `TailoredResume` and `InterviewSession`. |
 | `backend/app/models/schemas.py` | Pydantic request/response models for tracker, resume, interview, and discovery. |
 | `backend/app/core/config.py` | Pydantic settings loaded from environment and `.env`; defines model, API keys, DB URL, and timeout. |
@@ -257,7 +277,7 @@ Evidence: `backend/app/agents/orchestrator.py::run_agent`, `load_skills`.
 6. It permits up to five loop iterations. There is no separate retry policy for Groq/network errors. Tool argument JSON parsing and Groq request exceptions can propagate. After five iterations, it returns “Agent reached max iterations without a final response.”
 7. `run_agent` does not log tool calls, usage counts, or latency.
 
-Code Mode is enabled at `backend/app/api/routes/resume.py::parse_and_tailor`. The tracker (`check_progress`), discovery (`find_hackathons`, `find_courses`, `find_jobs`), and interview (`_ask`) paths call the agent with `use_code_mode=False`; tracker/discovery call the SDK fetchers directly before the model call.
+Code Mode is enabled at `backend/app/api/routes/resume.py::parse_and_tailor`. Tracker and interview paths disable it; hackathon/course discovery call SDK fetchers directly, and job discovery calls provider services directly.
 
 ### Sandbox review
 
@@ -327,7 +347,7 @@ Statuses refer to actual code and the smoke tests above, not README checkboxes.
 | Course endpoint using Code Mode + Tavily | **README WRONG** | `find_courses` uses direct search plus `run_agent(... use_code_mode=False)`; Tavily was unavailable. The endpoint returned 200 via fallback. |
 | Frontend course UI pending | **README WRONG** | `frontend/src/pages/Courses.jsx` calls the backend and filters courses. |
 | Job discovery endpoint using Code Mode + Tavily | **README WRONG** | `find_jobs` returns raw `web_search` results; no Code Mode or LLM formatting. It returned 200 using DuckDuckGo fallback. |
-| Frontend job board/resume-match scoring pending | **MISSING** | `fetchJobs` exists in `frontend/src/api.js`, but there is no Jobs page or route in `frontend/src/App.jsx`. |
+| Frontend job board/resume-match scoring | **IMPLEMENTED SINCE AUDIT** | Current `Jobs.jsx` is registered in `App.jsx`, linked from the sidebar and Landing page, and supports search plus resume matching. |
 | `/tracker/progress` endpoint | **EXISTS BUT BROKEN IN TEST** | The endpoint exists and fetched adapters, but the uncaught Groq rate-limit error produced HTTP 500. |
 | Four coding-profile adapters | **EXISTS; MIXED LIVE RESULTS** | Direct adapter calls returned LeetCode/CodeChef/HackerRank data shapes; GitHub returned 403. No automated adapter tests exist. |
 | Frontend progress dashboard and charts pending | **README WRONG / PARTIAL** | `frontend/src/pages/Progress.jsx` is a dashboard. A real historical solves chart is not present; `Mountain.jsx` renders a visual route with pins that all link to LeetCode's homepage. |
@@ -352,7 +372,7 @@ Other documentation mismatches: README describes “Cloudflare Code Mode” and 
 | `Hackathons.jsx` | Calls `/discover/hackathons`. |
 | `Login.jsx` | Not backed by the FastAPI API. Login submit only navigates; OAuth links point to port 3001. |
 
-Components: `Cat.jsx`, `Koi.jsx`, `Mountain.jsx`, `Orb.jsx`, and `Sidebar.jsx`. Hooks: `useListen.js` (browser speech recognition), `usePond.js` (pointer-follow background), and `useSpeech.js` (browser speech synthesis and animation). `Mountain.jsx` has a hardcoded LeetCode homepage URL for all interactive pins.
+Audit-time component/hook inventory: `Cat.jsx`, `Koi.jsx`, `Mountain.jsx`, `Orb.jsx`, and `Sidebar.jsx`; `useListen.js` was recorded as browser speech recognition and `useSpeech.js` as browser speech synthesis. The current voice implementation instead uses `MediaRecorder` with ElevenLabs STT/TTS routes; live ElevenLabs playback remains unverified. `Mountain.jsx` has a hardcoded LeetCode homepage URL for all interactive pins.
 
 No `frontend/src/mock` directory appeared in the filtered tree. Some displayed behaviors remain demo/static as described above. The production Vite build succeeded; output was directed to `/tmp` so this audit did not create a new build artifact inside the project.
 

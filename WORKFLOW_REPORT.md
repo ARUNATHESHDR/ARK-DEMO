@@ -8,6 +8,13 @@ After the audit above, the Progress Tracker gained optional username submission 
 
 The updated frontend production build passed. An isolated SQLite API test with mocked providers passed for blank handles, trimming, persistence/retrieval for all four platforms, upsert, and non-persistence of provider error results. Live provider and Groq calls were not repeated, so the audit observations below remain historical and are not proof of the updated route's live external behavior. Profile snapshots are shared by platform and username because the app has no authenticated account association.
 
+## Current implementation update — December 1, 2026
+
+- Job listings are now fetched from Himalayas, Arbeitnow, and Jobicy by shared backend services. The FastAPI route supports keyword/location/remote filters, optional skills/preferences ranking, and PDF/TXT resume-based matching.
+- The React Jobs board is linked from the sidebar and the Landing page's **Find jobs** shortcut. The home shortcut was exercised in a browser and opened the Jobs page. Voice route resolution also recognizes job-search commands.
+- Current checks: frontend production build passed (1,590 modules); backend syntax/OpenAPI checks and mocked job matching/provider-outage checks passed. No live job-provider requests were made, so current listings, freshness, and provider uptime remain unverified.
+- This update does not change the audit evidence below: those observations remain a historical snapshot, including the earlier web-search implementation of `/discover/jobs`.
+
 ## Redacted key/config checks
 
 [OBSERVED] The settings probe printed presence only, never key values:
@@ -285,7 +292,7 @@ OUTBOUND_HTTP_STATUS=200
 
 ### 3. Jobs
 
-1. [READ] No Jobs page is registered in `frontend/src/App.jsx::ROUTES` (L14-L25). `frontend/src/api.js::fetchJobs` exists (L76-L77), but the inspected React pages contain no Jobs component caller. The file inventory likewise has no `Jobs.jsx`.
+1. [READ, audit-time] No Jobs page was registered in `frontend/src/App.jsx::ROUTES` (L14-L25). `frontend/src/api.js::fetchJobs` existed, but the inspected React pages contained no Jobs component caller. The file inventory likewise had no `Jobs.jsx`.
 2. [READ] The backend handler `find_jobs` builds a role query, calls `web_search(..., max_results=8)`, and returns raw results without Groq formatting or database writes (`backend/app/api/routes/discovery.py::find_jobs`, L111-L115).
 3. [OBSERVED] POST `/discover/jobs` returned HTTP 200 with 8 results; captured outbound request was DuckDuckGo HTML POST and returned HTTP 200.
 4. [READ] No Groq key is needed for this route itself. `web_search` uses Tavily only when a non-placeholder Tavily key is configured; otherwise it scrapes DuckDuckGo. [OBSERVED] Current Tavily setting equaled the placeholder, so the observed route used DuckDuckGo. Search result freshness and job validity were not checked.
@@ -340,7 +347,7 @@ OUTBOUND_HTTP_STATUS=200
 - [READ] **`backend/app/mcp_servers/__init__.py`** — imports/re-exports both MCP server objects (L1-L9); the FastAPI app does not import this module.
 - [READ] **`backend/app/main.py`** — creates FastAPI app, initializes DB on lifespan, enables wildcard CORS and includes the four routers (L10-L32). It starts neither MCP server nor MCP client.
 - [READ] **`frontend/src/hooks/useListen.js`** — browser speech recognition/transcription (L6-L54); browser availability and microphone permissions were not tested.
-- [READ] **`frontend/src/hooks/useSpeech.js`** — browser speech synthesis fallback plus orb animation/timers (L6-L48); browser playback was not tested.
+- [READ, audit-time] **`frontend/src/hooks/useSpeech.js`** — the earlier implementation used browser speech synthesis fallback plus orb animation/timers (L6-L48); browser playback was not tested. The current implementation sends TTS through `/voice/tts`.
 - [READ] **`frontend/src/hooks/usePond.js`** — pointer-following visual effect only (L4-L19); it does not call backend services.
 - [OBSERVED] `npm --prefix frontend run build -- --outDir /tmp/ark-workflow-audit-build` completed: `1588 modules transformed`, `✓ built in 881ms`.
 
@@ -354,7 +361,8 @@ OUTBOUND_HTTP_STATUS=200
 | “Sandbox is isolated.” | [READ] README.md L45; progress.md L65 acknowledges it is not a Docker/Wasm jail. | [OBSERVED] It is a subprocess with backend cwd, `.env` listed, inherited process environment and outbound HTTP 200. No isolation boundary was observed. | [READ] sandbox.py L16-L41; [OBSERVED] environment probe. |
 | “Voice interview works end to end.” | [READ] progress.md L85-L87; Interview UI badge L251-L253. | [OBSERVED] Interview text flow and score returned 200. ElevenLabs returned 401/no audio; [UNKNOWN] browser speech recognition/synthesis. End-to-end voice is not verified. | [OBSERVED] route/TTS outputs; [UNKNOWN] browser audio path. |
 | “Resumes and interviews persist in a database.” | [READ] progress.md L74; Vault/History badges in `Vault.jsx` L57-L58 and `InterviewHistory.jsx` L85-L86. | [OBSERVED] Test writes and interview read-after-start worked against temporary in-memory SQLite. [UNKNOWN] Persistence across process restarts/on-disk DB. | [READ] route/model/database lines; [OBSERVED] in-memory route test; [UNKNOWN] durability. |
-| “Live jobs/hackathon/course data is verified.” | [READ] README.md L58-L63, progress.md L97-L110; corresponding “Live” UI badges. | [OBSERVED] DuckDuckGo returned 200 and routes returned cards. [UNKNOWN] Active job/course/event status; one hackathon search returned a category page and one Code Mode query produced 2025 results. | [OBSERVED] network and route output; [UNKNOWN] listing validity. |
+| “Live jobs/hackathon/course data is verified.” | [READ] README.md, progress.md; corresponding “Live” UI badges. | [OBSERVED, audit-time] DuckDuckGo returned results for the earlier job route, hackathons and courses. The current job route instead uses the three provider APIs and has not been live-tested in this update. [UNKNOWN] Current listing validity/freshness and course/event accuracy. | Historical audit network output; current code inspection and mocked tests only. |
+| “The Jobs board is available in the UI.” | Current `frontend/src/pages/Jobs.jsx`, `Sidebar.jsx`, and `Landing.jsx`. | [OBSERVED] Home shortcut and Jobs page rendered in the browser; clicking **Find jobs** opened `/#jobs`. | Current browser smoke check; no live search was submitted. |
 | Progress badge: “live Code Mode SDK” / “ARK Code Mode Analysis.” | [READ] `frontend/src/pages/Progress.jsx` L86-L88, L147-L152. | [READ] Misleading for this route: the tracker runs direct SDK fetches then Groq with Code Mode disabled. | [READ] tracker.py L14-L43; [OBSERVED] request had no tools. |
 | Interview badge: “Live AI interviewer · voice.” | [READ] `frontend/src/pages/Interview.jsx` L251-L253. | [OBSERVED] Text start/answer succeeded; ElevenLabs TTS returned 401; [UNKNOWN] browser voice path. | [OBSERVED] route/TTS output; [UNKNOWN] browser audio. |
 | Hackathons badge: “Live Discovery Agent · Devpost, Devfolio, Unstop.” | [READ] `frontend/src/pages/Hackathons.jsx` L55-L56. | [OBSERVED] Search is live DuckDuckGo HTML scraping here. [UNKNOWN] Whether sources/results are from those platforms or currently open events. | [OBSERVED] DDG request; [READ] web_search and route source; [UNKNOWN] event validity. |
@@ -376,7 +384,7 @@ OUTBOUND_HTTP_STATUS=200
 - [UNKNOWN] `/resume/upload` frontend path was not called in this audit; only `/resume/tailor` was tested.
 - [UNKNOWN] HackerRank and CodeChef adapters were not called.
 - [UNKNOWN] MCP servers were not started or handshaken in this run; only their source was inspected.
-- [UNKNOWN] Browser speech recognition, browser speech synthesis, MP3 playback and microphone permissions were not tested in a browser.
+- [UNKNOWN, audit-time] Browser speech recognition, browser speech synthesis, MP3 playback and microphone permissions were not tested in that audit. A later browser smoke test covered the Jobs page only, not voice input/output.
 - [UNKNOWN] On-disk SQLite durability across restart was not tested.
 - [UNKNOWN] Active/freshness correctness of job, course, and hackathon listings was not verified.
 - [UNKNOWN] The frontend was built but not exercised in a browser; observed route tests called FastAPI through ASGI with synthetic inputs.
@@ -385,7 +393,7 @@ OUTBOUND_HTTP_STATUS=200
 
 1. [READ] Change the tracker workflow to pass usernames to `run_agent(..., use_code_mode=True)` and have generated code call the SDK functions; currently `check_progress` fetches and embeds raw dictionaries before calling Groq with Code Mode disabled (`tracker.py::check_progress`, L14-L43).
 2. [READ] Change hackathons and courses to pass query/role into a Code Mode prompt and have generated code call `web_search`; currently both routes perform search outside the sandbox and call Groq with Code Mode disabled (`discovery.py::find_hackathons`, L11-L60; `find_courses`, L63-L108).
-3. [READ] Decide whether `/discover/jobs` should remain a direct search route or also use Code Mode. It currently has no Groq call, so simply changing the shared prompt will not enable it (`discovery.py::find_jobs`, L111-L115).
+3. [READ] `/discover/jobs` now intentionally uses direct provider services for filtering and ranking rather than Groq Code Mode. Add Code Mode only if there is a specific product requirement; it is not needed for the current jobs flow.
 4. [READ] Require concise JSON from generated code and validate it against response models before returning; handle tool execution/provider errors explicitly. The current resume test demonstrates repeated invalid scripts can consume all five iterations (`orchestrator.py::run_agent`, L69-L99; `sandbox.py::execute_python_code`, L25-L41).
 5. [READ] Add focused route tests that assert `execute_python` is called and that its filtered SDK/search output reaches the HTTP response. Existing source has no such test evidence in this audit; test execution was performed only by the temporary runner.
 

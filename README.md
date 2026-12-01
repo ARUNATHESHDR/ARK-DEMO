@@ -8,7 +8,7 @@
 
 * **Backend:** FastAPI (Python 3), SQLAlchemy (Async) + SQLite (`aiosqlite`)
 * **LLM & Agent:** Groq API with a custom `execute_python` Code Mode tool (subprocess execution; not a security-isolated sandbox)
-* **Voice:** ElevenLabs Text-to-Speech (TTS)
+* **Voice:** ElevenLabs Text-to-Speech (TTS), Speech-to-Text (STT), and route navigation
 * **Web Research & Platform Integrations:** Tavily Search API, GitHub REST API, LeetCode GraphQL, CodeChef & HackerRank profile adapters
 * **Frontend:** React + Vite (`frontend/`)
 
@@ -32,17 +32,17 @@ Ark/
 │   │   │       └── researcher.md      (Web & Platform Researcher)
 │   │   ├── sdk/
 │   │   │   └── ark_tools.py  # Typed Python SDK for Code Mode
-│   │   ├── services/
-│   │   │   └── voice_service.py  # ElevenLabs TTS integration
-│   │   └── api/routes/       # /resume, /interview, /discover, /tracker
+│   │   ├── services/             # Job providers/ranking, resume profiling, and voice
+│   │   └── api/routes/           # /resume, /interview, /discover, /tracker, /voice
 │   └── requirements.txt
 └── frontend/                 # React + Vite UI
+    └── src/pages/Jobs.jsx    # Live job board and resume matching UI
 ```
 
 ### How Code Mode Works
 ARK exposes one Groq function tool, `execute_python`. When Code Mode is enabled, the model can write Python that imports the profile and search helpers from `app.sdk.ark_tools`; the orchestrator runs it in a subprocess and returns its output to Groq. This is a custom tool loop, not an MCP client.
 
-Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and interview routes currently disable it or call their SDK helpers directly. The subprocess has a timeout but is not strongly isolated from its filesystem or network; do not treat it as a secure sandbox. Token savings are not established—the measured comparisons recorded in `WORKFLOW_REPORT.md` used more tokens for the tested Code Mode cases.
+Code Mode is enabled on the resume-tailoring path. Tracker, hackathon/course discovery, and interview routes bypass it; job discovery calls its provider services directly. The subprocess has a timeout but is not strongly isolated from its filesystem or network; do not treat it as a secure sandbox. Token savings are not established—the measured comparisons recorded in `WORKFLOW_REPORT.md` used more tokens for the tested Code Mode cases.
 
 ---
 
@@ -56,8 +56,8 @@ Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and inter
    * Agent loads `interviewer` (+ `researcher`) skills, asks questions, scores answers (`0-10`), gives strengths/gaps feedback, and optionally returns ElevenLabs base64 MP3 audio.
 3. **Job Discovery (`/discover/jobs`)**
    * Aggregates live listings from Himalayas, Arbeitnow, and Jobicy, with keyword, location, remote-only, and optional skills/preferences ranking filters.
-   * `/discover/jobs/from-resume` extracts skills from an uploaded PDF or text resume and ranks matching listings; provider outages are returned as an explicit error.
-   * The frontend job board is available from the sidebar and supports keyword/location search, remote filtering, and resume matching.
+   * `/discover/jobs/from-resume` extracts skills from an uploaded PDF or text resume and ranks matching listings. Partial provider failures are logged while available listings are returned; if all providers fail, the API returns HTTP 502.
+   * Open the job board from the sidebar's briefcase icon or the **Find jobs** home shortcut. It supports keyword/location search, remote filtering, and resume matching.
 4. **Course & Certification Discovery (`/discover/courses`)**
    * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 5. **Hackathon Discovery (`/discover/hackathons`)**
@@ -66,6 +66,8 @@ Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and inter
    * Accepts optional GitHub, LeetCode, CodeChef, and HackerRank usernames. Submitted handles are fetched by the direct SDK adapters; successful stats are upserted into `coding_profile_snapshots`. `GET /tracker/profiles/{platform}/{username}` exposes a saved snapshot. The AI assessment runs with Code Mode disabled.
 
 Profile snapshots are keyed globally by platform and username; ARK authentication and per-user ownership are not implemented.
+
+Voice navigation supports the Jobs page as well as the other app routes. Job results come from external providers and their availability/freshness is not guaranteed; verify a posting on its source site before applying.
 
 ---
 
@@ -117,7 +119,7 @@ Profile snapshots are keyed globally by platform and username; ARK authenticatio
 - **macOS / Linux:** `./start.sh`
 - **Windows:** `start.bat`
 
-This sets up `backend/.venv`, installs backend/frontend dependencies if needed, creates `backend/.env` from `.env.example` (add your `GROQ_API_KEY` and `ELEVENLABS_API_KEY`), starts both FastAPI (`:8000`) and Vite (`:5173`), and opens the app in your browser.
+This sets up `backend/.venv`, installs/verifies backend and frontend dependencies, creates `backend/.env` from `.env.example` if needed (add your `GROQ_API_KEY` and optional `ELEVENLABS_API_KEY`), starts FastAPI (`:8000`) and Vite (`:5173`), and opens the app in your browser. On macOS/Linux, `start.sh` checks that both services become healthy; on Windows, use `start.bat`.
 
 ### Backend (Manual)
 ```bash
