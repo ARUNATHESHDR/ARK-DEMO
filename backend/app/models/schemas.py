@@ -110,3 +110,33 @@ class DiscoveryRequest(BaseModel):
     query: str
     aimed_role: Optional[str] = None
     platform: Optional[str] = None
+
+
+# ---- Voice (ElevenLabs TTS / STT / Navigation) ----
+class TTSRequest(BaseModel):
+    text: str
+    voice_id: Optional[str] = None
+    model_id: Optional[str] = None
+    format: str = "mp3"  # "mp3" | "base64"
+
+
+class STTResponse(BaseModel):
+    text: str
+    language_code: Optional[str] = None
+    model_id: str
+    provider: str = "elevenlabs"
+
+
+class VoiceNavigateRequest(BaseModel):
+    text: str
+    with_voice: bool = True
+
+
+class VoiceNavigateResponse(BaseModel):
+    transcript: str
+    route: str
+    label: str
+    reply: str
+    params: Dict[str, Any] = {}
+    audio_base64: Optional[str] = None
+    provider: str = "elevenlabs"

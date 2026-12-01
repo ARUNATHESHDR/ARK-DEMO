@@ -110,7 +110,13 @@ Profile snapshots are keyed globally by platform and username; ARK authenticatio
 
 ## Quick Start
 
-### Backend
+### One-Command Launch (macOS / Linux / Windows)
+- **macOS / Linux:** `./start.sh`
+- **Windows:** `start.bat`
+
+This sets up `backend/.venv`, installs backend/frontend dependencies if needed, creates `backend/.env` from `.env.example` (add your `GROQ_API_KEY` and `ELEVENLABS_API_KEY`), starts both FastAPI (`:8000`) and Vite (`:5173`), and opens the app in your browser.
+
+### Backend (Manual)
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
