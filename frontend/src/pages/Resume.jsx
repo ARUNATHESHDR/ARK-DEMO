@@ -115,7 +115,21 @@ export default function Resume() {
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
   }
-
+  const findCoursesForGaps = () => {
+    if (!tailoredData) return
+    const gaps = [
+      ...(tailoredData.skill_gaps || []),
+      ...(tailoredData.added_skills || []),
+    ].map((g) => String(g).trim()).filter(Boolean)
+    let areas = [...new Set(gaps)].slice(0, 2)
+    if (!areas.length) areas = [role.trim() || 'software engineering']
+    try {
+      localStorage.setItem('ark_courses_seed', JSON.stringify({ role: role.trim(), areas, source: 'resume', at: Date.now() }))
+    } catch (e) {
+      // storage blocked: the courses page will open with its default search
+    }
+    window.location.hash = '#courses'
+  }
   const practiceInterview = () => {
     if (!tailoredData) return
     const seed = {
@@ -443,6 +457,9 @@ export default function Resume() {
                     style={{ flexBasis: '100%' }}
                   >
                     <Mic size={14} /> Practice interview for this resume
+                  </button>
+                  <button className="pbtn" onClick={findCoursesForGaps} style={{ flexBasis: '100%' }}>
+                    Find courses for my skill gaps
                   </button>
                   <a href="#vault" className="pbtn ghost" style={{ flex: 1, textAlign: 'center' }}>
                     View in Vault
