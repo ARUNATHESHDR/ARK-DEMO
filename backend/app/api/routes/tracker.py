@@ -1,5 +1,19 @@
-from fastapi import APIRouter
-from app.models.schemas import TrackerRequest, TrackerResponse
+import json
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.models.db_models import CodingProfileSnapshot
+from app.models.schemas import (
+    CodingPlatform,
+    CodingProfileSnapshotResponse,
+    TrackerRequest,
+    TrackerResponse,
+)
 from app.sdk.ark_tools import (
     get_codechef_stats,
     get_github_stats,
@@ -11,13 +25,78 @@ from app.agents.orchestrator import run_agent
 router = APIRouter(prefix="/tracker", tags=["Progress Tracker"])
 
 
+@router.get("/profiles/{platform}/{username}", response_model=CodingProfileSnapshotResponse)
+async def get_profile_snapshot(
+    platform: CodingPlatform,
+    username: str,
+    db: AsyncSession = Depends(get_db),
+):
+    snapshot = await db.scalar(
+        select(CodingProfileSnapshot).where(
+            CodingProfileSnapshot.platform == platform,
+            CodingProfileSnapshot.username == username,
+        )
+    )
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Profile stats not found")
+
+    return CodingProfileSnapshotResponse(
+        platform=snapshot.platform,
+        username=snapshot.username,
+        stats=json.loads(snapshot.stats_json),
+        fetched_at=snapshot.fetched_at,
+    )
+
+
 @router.post("/progress", response_model=TrackerResponse)
-async def check_progress(req: TrackerRequest):
-    # Directly invoke live SDK fetchers
-    gh = get_github_stats(req.github_username) if req.github_username else None
-    lc = get_leetcode_stats(req.leetcode_username) if req.leetcode_username else None
-    cc = get_codechef_stats(req.codechef_username) if req.codechef_username else None
-    hr = get_hackerrank_stats(req.hackerrank_username) if req.hackerrank_username else None
+async def check_progress(req: TrackerRequest, db: AsyncSession = Depends(get_db)):
+    profiles = {}
+    snapshots_saved = False
+    providers = (
+        ("github", req.github_username, get_github_stats),
+        ("leetcode", req.leetcode_username, get_leetcode_stats),
+        ("codechef", req.codechef_username, get_codechef_stats),
+        ("hackerrank", req.hackerrank_username, get_hackerrank_stats),
+    )
+
+    for platform, requested_username, fetch_stats in providers:
+        username = (requested_username or "").strip()
+        if not username:
+            profiles[platform] = None
+            continue
+
+        stats = fetch_stats(username)
+        profiles[platform] = stats
+        if not isinstance(stats, dict) or stats.get("error"):
+            continue
+
+        fetched_at = datetime.now(timezone.utc)
+        statement = sqlite_insert(CodingProfileSnapshot).values(
+            platform=platform,
+            username=username,
+            stats_json=json.dumps(stats),
+            fetched_at=fetched_at,
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[
+                CodingProfileSnapshot.platform,
+                CodingProfileSnapshot.username,
+            ],
+            set_={
+                "stats_json": statement.excluded.stats_json,
+                "fetched_at": statement.excluded.fetched_at,
+            },
+        )
+        await db.execute(statement)
+        snapshots_saved = True
+
+    if snapshots_saved:
+        await db.commit()
+
+    gh = profiles["github"]
+    lc = profiles["leetcode"]
+    cc = profiles["codechef"]
+    hr = profiles["hackerrank"]
 
     # Run AI evaluation on real stats
     prompt = f"""

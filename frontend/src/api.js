@@ -22,6 +22,9 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
 export const fetchTrackerProgress = (handles) =>
   apiRequest('/tracker/progress', 'POST', handles);
 
+export const fetchStoredProfileStats = (platform, username) =>
+  apiRequest(`/tracker/profiles/${encodeURIComponent(platform)}/${encodeURIComponent(username)}`);
+
 // ---- Resume ----
 export const tailorResume = (payload) =>
   apiRequest('/resume/tailor', 'POST', payload);

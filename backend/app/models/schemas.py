@@ -1,13 +1,24 @@
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel
 
 
 # ---- Tracker / Progress ----
+CodingPlatform = Literal["github", "leetcode", "hackerrank", "codechef"]
+
+
 class TrackerRequest(BaseModel):
-    github_username: Optional[str] = "torvalds"
-    leetcode_username: Optional[str] = "neal_wu"
+    github_username: Optional[str] = None
+    leetcode_username: Optional[str] = None
     codechef_username: Optional[str] = None
     hackerrank_username: Optional[str] = None
+
+
+class CodingProfileSnapshotResponse(BaseModel):
+    platform: CodingPlatform
+    username: str
+    stats: Dict[str, Any]
+    fetched_at: datetime
 
 
 class TrackerResponse(BaseModel):
