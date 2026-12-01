@@ -6,6 +6,7 @@ import { useVoice } from '../voice.jsx'
 
 const asks = [
   ['Tailor my resume', 'resume'],
+  ['Find jobs', 'jobs'],
   ['Practice an interview', 'interview'],
   ['Check my progress', 'progress'],
   ['Find a course', 'courses'],
