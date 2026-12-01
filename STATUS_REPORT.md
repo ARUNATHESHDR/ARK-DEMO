@@ -3,6 +3,10 @@
 Audit date: 2026-12-01  
 Scope: repository source, tracked Markdown, local configuration names/status (no secret values), local API smoke tests, public adapter calls, MCP handshakes, and frontend production build. No existing source files were changed.
 
+## Gemini provider update — December 1, 2026
+
+The current runtime uses Google's Gemini OpenAI-compatible endpoint with `GEMINI_API_KEY` and `GEMINI_MODEL`. The Groq dependency and fallback have been removed. Groq-specific findings below are retained as historical audit evidence only. The local `.env` variable names were changed without printing the secret values; a valid Gemini API key from Google AI Studio is required.
+
 ## Implementation update — December 1, 2026
 
 After this audit snapshot, the optional coding-profile submission and persistence flow was implemented. The Progress UI now has a Proceed action and four optional handles. `POST /tracker/progress` skips blank handles, trims submitted usernames, and upserts successful responses into `coding_profile_snapshots`; `GET /tracker/profiles/{platform}/{username}` retrieves a saved snapshot. The tracker still calls its SDK adapters directly and runs its Groq assessment with Code Mode disabled. Snapshots are shared by platform and username, not scoped to an authenticated account.

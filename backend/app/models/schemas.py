@@ -36,6 +36,7 @@ class ResumeTailorRequest(BaseModel):
     resume_text: str
     github_username: Optional[str] = None
     leetcode_username: Optional[str] = None
+    use_code_mode: Optional[bool] = None
 
 
 class SuggestionItem(BaseModel):

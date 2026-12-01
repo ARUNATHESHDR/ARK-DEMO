@@ -1,11 +1,14 @@
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=str(_ENV_PATH), env_file_encoding="utf-8", extra="ignore")
 
-    GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = "qwen/qwen3.8-27b"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     ELEVENLABS_API_KEY: str = ""
     ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"
     ELEVENLABS_MODEL_ID: str = "eleven_flash_v2_5"
@@ -14,6 +17,7 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str = ""
     DATABASE_URL: str = "sqlite+aiosqlite:///./ark.db"
     CODE_MODE_TIMEOUT_SEC: int = 10
+    CLOUDFLARE_CODEMODE_URL: str = ""
 
 
 settings = Settings()

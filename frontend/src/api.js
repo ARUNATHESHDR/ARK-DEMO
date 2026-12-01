@@ -1,4 +1,17 @@
-const API_BASE = 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+
+async function fetchBackend(endpoint, options) {
+  try {
+    return await fetch(`${API_BASE}${endpoint}`, options);
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    const target = API_BASE || 'the same-origin Vite proxy';
+    throw new Error(
+      `Could not reach the ARK API through ${target}. Confirm the FastAPI backend is running. ${error?.message || error}`,
+      { cause: error },
+    );
+  }
+}
 
 function parseApiError(status, errText, prefix = 'API Error') {
   try {
@@ -22,7 +35,7 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
   if (body) {
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(`${API_BASE}${endpoint}`, options);
+  const response = await fetchBackend(endpoint, options);
   if (!response.ok) {
     const errText = await response.text();
     throw parseApiError(response.status, errText);
@@ -42,7 +55,7 @@ export const tailorResume = (payload) =>
   apiRequest('/resume/tailor', 'POST', payload);
 
 export const uploadAndTailorResume = async (formData) => {
-  const response = await fetch(`${API_BASE}/resume/upload`, {
+  const response = await fetchBackend('/resume/upload', {
     method: 'POST',
     body: formData,
   });
@@ -98,7 +111,7 @@ export const fetchJobs = (queryOrPayload, aimed_role) =>
   );
 
 export async function discoverJobsFromResume(formData) {
-  const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
+  const response = await fetchBackend('/discover/jobs/from-resume', {
     method: 'POST',
     body: formData,
   });
@@ -117,7 +130,7 @@ export const fetchVoices = () =>
   apiRequest('/voice/voices', 'GET');
 
 export async function synthesizeSpeech(text, { voiceId = null, modelId = null, signal = null } = {}) {
-  const response = await fetch(`${API_BASE}/voice/tts`, {
+  const response = await fetchBackend('/voice/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -141,7 +154,7 @@ export async function transcribeAudio(audioBlob, filename = 'recording.webm', la
   if (languageCode) {
     form.append('language_code', languageCode);
   }
-  const response = await fetch(`${API_BASE}/voice/stt`, {
+  const response = await fetchBackend('/voice/stt', {
     method: 'POST',
     body: form,
   });
@@ -159,7 +172,7 @@ export async function voiceNavigateAudio(audioBlob, filename = 'nav.webm', withV
   const form = new FormData();
   form.append('file', audioBlob, filename);
   form.append('with_voice', String(withVoice));
-  const response = await fetch(`${API_BASE}/voice/navigate/audio`, {
+  const response = await fetchBackend('/voice/navigate/audio', {
     method: 'POST',
     body: form,
   });

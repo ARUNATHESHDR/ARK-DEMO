@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Mountain from '../components/Mountain.jsx'
+import CodeModeMetrics from '../components/CodeModeMetrics.jsx'
 import usePond from '../hooks/usePond.js'
 import { fetchTrackerProgress } from '../api.js'
 
@@ -213,6 +214,7 @@ export default function Progress() {
             </ul>
           </div>
         </div>
+        <CodeModeMetrics />
       </div>
     </section>
   )

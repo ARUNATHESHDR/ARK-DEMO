@@ -83,7 +83,7 @@ VALID_ROUNDS = ("coding", "design", "behavioral")
 MAX_ANSWER_CHARS = 4000
 MAX_RESUME_CHARS = 6000
 NOTICE_OFFLINE = (
-    "The AI interviewer is offline (no GROQ_API_KEY is set), so these are practice questions "
+    "The AI interviewer is offline (no GEMINI_API_KEY is set), so these are practice questions "
     "and your answers cannot be scored."
 )
 NOTICE_NO_QUESTIONS = "The AI interviewer did not return questions, so these are practice questions."
@@ -118,10 +118,10 @@ def _clamp(value: Any) -> Optional[int]:
 
 async def _ask(prompt: str) -> str:
     """Run the blocking agent call off the event loop. Returns '' when the LLM is unavailable."""
-    if not settings.GROQ_API_KEY:
+    if not settings.GEMINI_API_KEY:
         return ""
     try:
-        return await asyncio.to_thread(run_agent, prompt=prompt, skills=["interviewer"], use_code_mode=False) or ""
+        return await asyncio.to_thread(run_agent, prompt=prompt, skills=["interviewer"]) or ""
     except Exception:
         return ""
 
@@ -268,7 +268,7 @@ Return ONLY a valid JSON list of 3 strings:
 ["Question 1 ...", "Question 2 ...", "Question 3 ..."]
 """
     degraded, notice = False, None
-    if not settings.GROQ_API_KEY:
+    if not settings.GEMINI_API_KEY:
         questions, degraded, notice = [], True, NOTICE_OFFLINE
     else:
         questions = _parse_questions(await _ask(prompt))
@@ -331,8 +331,8 @@ async def answer_interview(req: InterviewAnswerRequest, db: AsyncSession = Depen
     ev = await _evaluate(session, questions[idx], answer)
     if ev is None:
         detail = (
-            "The AI interviewer is offline (no GROQ_API_KEY is set), so this answer cannot be scored."
-            if not settings.GROQ_API_KEY
+            "The AI interviewer is offline (no GEMINI_API_KEY is set), so this answer cannot be scored."
+            if not settings.GEMINI_API_KEY
             else "The interviewer could not score this answer. Please try again."
         )
         raise HTTPException(status_code=502, detail=detail)

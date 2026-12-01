@@ -43,12 +43,12 @@ if not exist "%BACKEND_DIR%\.env" (
     copy "%BACKEND_DIR%\.env.example" "%BACKEND_DIR%\.env" >nul
     if errorlevel 1 exit /b 1
     echo Created backend\.env from .env.example.
-    echo Reminder: add your ELEVENLABS_API_KEY and GROQ_API_KEY in backend\.env.
+    echo Reminder: add your GEMINI_API_KEY and ELEVENLABS_API_KEY in backend\.env.
 )
 
-findstr /C:"your_groq_api_key" "%BACKEND_DIR%\.env" >nul 2>&1
+findstr /C:"your_gemini_api_key" "%BACKEND_DIR%\.env" >nul 2>&1
 if not errorlevel 1 (
-    echo Warning: GROQ_API_KEY in backend\.env still has the placeholder value.
+    echo Warning: GEMINI_API_KEY in backend\.env still has the placeholder value.
 )
 
 findstr /C:"your_elevenlabs_api_key_here" "%BACKEND_DIR%\.env" >nul 2>&1

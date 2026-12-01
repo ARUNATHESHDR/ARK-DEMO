@@ -2,6 +2,10 @@
 
 [OBSERVED] Audit date: 2026-12-01. The audit included source inspection, Groq request instrumentation, local sandbox probes, live API route calls using synthetic inputs and in-memory SQLite, one ElevenLabs request, and a frontend production build. No existing application code was changed; the scratch runner/results were used only for this audit.
 
+## Gemini provider update — December 1, 2026
+
+Current agent requests use Google's Gemini OpenAI-compatible endpoint and the `GEMINI_API_KEY` / `GEMINI_MODEL` settings. The Groq provider code and dependency have been removed; Groq request captures and configuration details below are historical audit evidence only. The `.env` key was renamed without displaying its value.
+
 ## Implementation update — December 1, 2026
 
 After the audit above, the Progress Tracker gained optional username submission for GitHub, LeetCode, HackerRank, and CodeChef. Successful direct SDK fetches are now saved/upserted in SQLite table `coding_profile_snapshots`, and `GET /tracker/profiles/{platform}/{username}` retrieves them. The tracker AI assessment remains Code Mode-disabled; these changes do not connect the MCP servers to the live app.

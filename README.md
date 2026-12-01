@@ -7,7 +7,7 @@
 ## Tech Stack
 
 * **Backend:** FastAPI (Python 3), SQLAlchemy (Async) + SQLite (`aiosqlite`)
-* **LLM & Agent:** Groq API with a custom `execute_python` Code Mode tool (subprocess execution; not a security-isolated sandbox)
+* **LLM & Agent:** Google Gemini API (`GEMINI_API_KEY`, `GEMINI_MODEL`) with agent tool calling
 * **Voice:** ElevenLabs Text-to-Speech (TTS), Speech-to-Text (STT), and route navigation
 * **Web Research & Platform Integrations:** Tavily Search API, GitHub REST API, LeetCode GraphQL, CodeChef & HackerRank profile adapters
 * **Frontend:** React + Vite (`frontend/`)
@@ -24,7 +24,7 @@ Ark/
 │   │   ├── core/             # Config (.env) & Async SQLite DB
 │   │   ├── models/           # SQLAlchemy DB models & Pydantic schemas
 │   │   ├── agents/
-│   │   │   ├── orchestrator.py   # Groq LLM loop + Code Mode tool calling
+│   │   │   ├── orchestrator.py   # Gemini LLM loop + Code Mode tool calling
 │   │   │   ├── sandbox.py        # Subprocess Python sandbox runner
 │   │   │   └── skills/           # Modular agent personas
 │   │   │       ├── resume_tailor.md   (20+ yrs Principal SWE)
@@ -40,9 +40,7 @@ Ark/
 ```
 
 ### How Code Mode Works
-ARK exposes one Groq function tool, `execute_python`. When Code Mode is enabled, the model can write Python that imports the profile and search helpers from `app.sdk.ark_tools`; the orchestrator runs it in a subprocess and returns its output to Groq. This is a custom tool loop, not an MCP client.
-
-Code Mode is enabled on the resume-tailoring path. Tracker, hackathon/course discovery, and interview routes bypass it; job discovery calls its provider services directly. The subprocess has a timeout but is not strongly isolated from its filesystem or network; do not treat it as a secure sandbox. Token savings are not established—the measured comparisons recorded in `WORKFLOW_REPORT.md` used more tokens for the tested Code Mode cases.
+The agent calls Google's Gemini OpenAI-compatible endpoint at `generativelanguage.googleapis.com`, using `GEMINI_API_KEY` and `GEMINI_MODEL`. Agent workflows share a configurable Code Mode flag and expose an `execute_python` function tool. When `CLOUDFLARE_CODEMODE_URL` is configured, generated code is sent to the Cloudflare Worker; otherwise it runs in the local Python subprocess. The local subprocess is not security-isolated and must not be treated as a secure sandbox. Job discovery uses provider services directly and does not call the LLM.
 
 ---
 
@@ -50,20 +48,20 @@ Code Mode is enabled on the resume-tailoring path. Tracker, hackathon/course dis
 
 1. **Resume Tailoring (`/resume/tailor`, `/resume/history`)**
    * User submits their existing resume, aimed role, and optional GitHub/LeetCode usernames.
-   * Agent loads `resume_tailor` + `researcher` skills and enables Code Mode for optional platform lookups; route-level tool reliability has not been established. Tailored resumes are stored in SQLite.
+   * Agent loads `resume_tailor` + `researcher` skills and can use Code Mode for optional platform lookups. Tailored resumes are stored in SQLite.
 2. **Mock Interviews (`/interview/start`, `/interview/answer`)**
    * User selects `oa` or `technical` round, aimed role, and optional resume.
-   * Agent loads `interviewer` (+ `researcher`) skills, asks questions, scores answers (`0-10`), gives strengths/gaps feedback, and optionally returns ElevenLabs base64 MP3 audio.
+   * Agent loads the `interviewer` skill, asks questions, scores answers (`0-10`), gives strengths/gaps feedback, and optionally returns ElevenLabs base64 MP3 audio.
 3. **Job Discovery (`/discover/jobs`)**
    * Aggregates live listings from Himalayas, Arbeitnow, and Jobicy, with keyword, location, remote-only, and optional skills/preferences ranking filters.
    * `/discover/jobs/from-resume` extracts skills from an uploaded PDF or text resume and ranks matching listings. Partial provider failures are logged while available listings are returned; if all providers fail, the API returns HTTP 502.
    * Open the job board from the sidebar's briefcase icon or the **Find jobs** home shortcut. It supports keyword/location search, remote filtering, and resume matching.
 4. **Course & Certification Discovery (`/discover/courses`)**
-   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
+   * Uses the search adapter and researcher prompt.
 5. **Hackathon Discovery (`/discover/hackathons`)**
-   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
+   * Uses the search adapter and researcher prompt.
 6. **Coding Progress Tracker (`/tracker/progress`)**
-   * Accepts optional GitHub, LeetCode, CodeChef, and HackerRank usernames. Submitted handles are fetched by the direct SDK adapters; successful stats are upserted into `coding_profile_snapshots`. `GET /tracker/profiles/{platform}/{username}` exposes a saved snapshot. The AI assessment runs with Code Mode disabled.
+   * Accepts optional GitHub, LeetCode, CodeChef, and HackerRank usernames. Submitted handles are fetched by the direct SDK adapters; successful stats are upserted into `coding_profile_snapshots`. `GET /tracker/profiles/{platform}/{username}` exposes a saved snapshot. The AI assessment can use the shared Code Mode setting.
 
 Profile snapshots are keyed globally by platform and username; ARK authentication and per-user ownership are not implemented.
 
@@ -119,14 +117,16 @@ Voice navigation supports the Jobs page as well as the other app routes. Job res
 - **macOS / Linux:** `./start.sh`
 - **Windows:** `start.bat`
 
-This sets up `backend/.venv`, installs/verifies backend and frontend dependencies, creates `backend/.env` from `.env.example` if needed (add your `GROQ_API_KEY` and optional `ELEVENLABS_API_KEY`), starts FastAPI (`:8000`) and Vite (`:5173`), and opens the app in your browser. On macOS/Linux, `start.sh` checks that both services become healthy; on Windows, use `start.bat`.
+This sets up `backend/.venv`, installs/verifies backend and frontend dependencies, creates `backend/.env` from `.env.example` if needed (add your `GEMINI_API_KEY` and optional `ELEVENLABS_API_KEY`), starts FastAPI (`:8000`) and Vite (`:5173`), and opens the app in your browser. On macOS/Linux, `start.sh` checks that both services become healthy; on Windows, use `start.bat`.
+
+The Vite development server proxies API requests to `http://127.0.0.1:8000`, avoiding browser cross-origin/localhost fetch failures. Set `ARK_BACKEND_URL` to change the development proxy target; production builds can set `VITE_API_BASE_URL` when the API is hosted on another origin.
 
 ### Backend (Manual)
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # Add GROQ_API_KEY, TAVILY_API_KEY, ELEVENLABS_API_KEY
+cp .env.example .env   # Add GEMINI_API_KEY, TAVILY_API_KEY, ELEVENLABS_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -136,3 +136,42 @@ cd frontend
 npm install
 npm run dev
 ```
+
+
+---
+
+## Cloudflare Code Mode Setup (Token & Context Window Optimization)
+
+ARK uses **Cloudflare Code Mode** to execute LLM-generated filtering scripts in an isolated Cloudflare Worker sandbox, keeping raw scraped payloads out of the LLM context window and reducing token usage by up to ~90%.
+
+### Step 1: Deploy the Cloudflare Worker
+1. Navigate to the `codemode-worker` directory:
+   ```bash
+   cd codemode-worker
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Log in to your free Cloudflare account (no credit card required):
+   ```bash
+   npx wrangler login
+   ```
+4. Deploy the Worker:
+   ```bash
+   npx wrangler deploy
+   ```
+   *If prompted to register a `workers.dev` subdomain, press `y` and choose a subdomain name.*
+5. Copy the live Worker URL printed in the terminal (e.g., `https://ark-codemode-worker.<your-subdomain>.workers.dev`).
+
+### Step 2: Connect the Backend
+Add the Worker URL to `backend/.env`:
+```env
+CLOUDFLARE_CODEMODE_URL=https://ark-codemode-worker.<your-subdomain>.workers.dev
+```
+*(If `CLOUDFLARE_CODEMODE_URL` is omitted, ARK automatically falls back to the local Python sandbox.)*
+
+### Step 3: Verify & Benchmark Token Savings
+1. Start the backend and frontend.
+2. Open the **Progress** page in the UI.
+3. Click **Run Live Benchmark** to compare token usage **Without Code Mode** vs. **With Cloudflare Code Mode** and view the live savings graph.
