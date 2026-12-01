@@ -111,6 +111,7 @@ class DiscoveryRequest(BaseModel):
     query: str
     aimed_role: Optional[str] = None
     platform: Optional[str] = None
+    location: Optional[str] = Field(default=None, max_length=120)
 
 
 class JobSearchRequest(BaseModel):

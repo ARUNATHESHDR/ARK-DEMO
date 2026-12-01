@@ -1,7 +1,11 @@
-import json
+import asyncio
+import logging
 import re
+
+import httpx
+from bs4 import BeautifulSoup
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from app.agents.orchestrator import run_agent
+
 from app.api.routes.resume import extract_text_from_upload
 from app.models.schemas import DiscoveryRequest, JobSearchRequest
 from app.sdk.ark_tools import web_search
@@ -9,58 +13,338 @@ from app.services.job_service import match_jobs_to_resume, rank_jobs, search_job
 from app.services.resume_profile import extract_resume_profile
 
 router = APIRouter(prefix="/discover", tags=["Discovery"])
+logger = logging.getLogger(__name__)
+HACKATHON_PAGE_SIZE = 24
+LOCAL_SEARCH_PAGE_COUNT = 5
+
+
+def _matches_local_hackathon(event: dict, preferred_location: str) -> bool:
+    city = preferred_location.split(",", 1)[0].strip().casefold()
+    event_location = str(event.get("location") or "").strip().casefold()
+    mode = str(event.get("mode") or "").casefold()
+    is_in_person = any(
+        marker in mode
+        for marker in ("in-person", "in person", "onsite", "on-site", "hybrid")
+    )
+    return bool(city and city in event_location and is_in_person)
+
+
+def _filter_local_hackathons(events: list, preferred_location: str) -> list:
+    if not preferred_location:
+        return events
+    return [
+        event
+        for event in events
+        if isinstance(event, dict) and _matches_local_hackathon(event, preferred_location)
+    ]
+
+
+def _plain_text(value, limit: int = 280) -> str:
+    if not value:
+        return ""
+    text = BeautifulSoup(str(value), "html.parser").get_text(" ", strip=True)
+    return re.sub(r"([₹$€£])\s+", r"\1", text)[:limit]
+
+
+def _date_range(start, end) -> str:
+    start_date = str(start or "").split("T", 1)[0]
+    end_date = str(end or "").split("T", 1)[0]
+    if start_date and end_date:
+        return f"{start_date} - {end_date}"
+    if end_date:
+        return f"Deadline: {end_date}"
+    return start_date or "Check event page"
+
+
+def _location_part(value) -> str:
+    if isinstance(value, dict):
+        value = value.get("name")
+    if isinstance(value, (str, int, float)):
+        return str(value).strip()
+    return ""
+
+
+def _map_devpost_hackathon(item: dict) -> dict:
+    themes = [
+        str(theme.get("name") or "").strip()
+        for theme in (item.get("themes") or [])
+        if isinstance(theme, dict) and theme.get("name")
+    ]
+    displayed_location = item.get("displayed_location")
+    if not isinstance(displayed_location, dict):
+        displayed_location = {}
+    location = str(displayed_location.get("location") or "").strip()
+    mode = "Online" if "online" in location.casefold() else (
+        "In-person" if location else "Check event page"
+    )
+    return {
+        "name": str(item.get("title") or "").strip()[:120],
+        "platform": "Devpost",
+        "url": str(item.get("url") or "").strip(),
+        "dates": str(item.get("submission_period_dates") or "Check event page"),
+        "location": location,
+        "mode": mode,
+        "prize": _plain_text(item.get("prize_amount"), 80) or "See event page",
+        "tags": themes or ["Hackathon"],
+        "left": str(item.get("time_left_to_submission") or "View details"),
+        "snippet": ", ".join(themes[:5]),
+    }
+
+
+def _map_devfolio_hackathon(hit: dict) -> dict:
+    item = hit.get("_source") if isinstance(hit.get("_source"), dict) else hit
+    settings = item.get("hackathon_setting") or {}
+    if not isinstance(settings, dict):
+        settings = {}
+    themes = [
+        str(theme.get("name") or "").strip()
+        for theme in (item.get("themes") or [])
+        if isinstance(theme, dict) and theme.get("name")
+    ]
+    slug = str(item.get("slug") or "").strip()
+    url = str(item.get("url") or "").strip()
+    if not url and slug:
+        url = f"https://devfolio.co/hackathon3/{slug}/overview"
+    location_value = item.get("location") or item.get("city") or ""
+    location = location_value if isinstance(location_value, str) else ""
+    return {
+        "name": str(item.get("name") or item.get("title") or "").strip()[:120],
+        "platform": "Devfolio",
+        "url": url,
+        "dates": _date_range(
+            settings.get("start_date") or item.get("start_date"),
+            settings.get("end_date") or item.get("end_date"),
+        ),
+        "location": location,
+        "mode": "Check event page",
+        "prize": "See event page",
+        "tags": themes or ["Hackathon"],
+        "left": "Open",
+        "snippet": ", ".join(themes[:5]),
+    }
+
+
+def _map_unstop_hackathon(item: dict) -> dict:
+    address = item.get("address_with_country_logo") or {}
+    if not isinstance(address, dict):
+        address = {}
+    location_parts = []
+    for field in ("city", "state", "country"):
+        part = _location_part(address.get(field))
+        if part:
+            location_parts.append(part)
+    region = str(item.get("region") or "").casefold()
+    if region == "online":
+        location, mode = "Online", "Online"
+    else:
+        location = ", ".join(location_parts)
+        mode = "In-person" if region == "offline" else (
+            "Hybrid" if region == "hybrid" else "Check event page"
+        )
+
+    requirements = item.get("regnRequirements") or {}
+    if not isinstance(requirements, dict):
+        requirements = {}
+    raw_tags = item.get("tags") or []
+    raw_skills = item.get("required_skills") or []
+    if not isinstance(raw_tags, list):
+        raw_tags = []
+    if not isinstance(raw_skills, list):
+        raw_skills = []
+    tags = [
+        str(tag.get("name") or tag.get("skill_name") or "").strip()
+        for tag in raw_tags + raw_skills
+        if isinstance(tag, dict) and (tag.get("name") or tag.get("skill_name"))
+    ]
+    prize_items = item.get("prizes") or []
+    if not isinstance(prize_items, list):
+        prize_items = []
+    prizes = [
+        _plain_text(
+            prize.get("name") or prize.get("title") or prize.get("amount"),
+            80,
+        )
+        for prize in prize_items
+        if isinstance(prize, dict)
+    ]
+    url = str(item.get("seo_url") or "").strip()
+    if not url:
+        public_url = str(item.get("public_url") or "").strip().lstrip("/")
+        url = f"https://unstop.com/{public_url}" if public_url else ""
+
+    end_date = item.get("end_date") or requirements.get("end_regn_dt")
+    dates = _date_range(item.get("start_date"), end_date)
+    return {
+        "name": str(item.get("title") or "").strip()[:120],
+        "platform": "Unstop",
+        "url": url,
+        "dates": dates,
+        "location": location,
+        "mode": mode,
+        "prize": ", ".join(prize for prize in prizes if prize) or "See event page",
+        "tags": tags[:8] or ["Hackathon"],
+        "left": str(item.get("remain_days") or "View details"),
+        "snippet": _plain_text(item.get("details")),
+    }
+
+
+async def _fetch_devpost(
+    client: httpx.AsyncClient,
+    page_count: int = 1,
+) -> list:
+    events = []
+    for page in range(1, page_count + 1):
+        response = await client.get(
+            "https://devpost.com/api/hackathons",
+            params={"page": page, "per_page": HACKATHON_PAGE_SIZE},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        items = payload.get("hackathons") if isinstance(payload, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("Devpost returned an unexpected listings response.")
+        if not items:
+            break
+        events.extend(
+            event for item in items
+            if isinstance(item, dict)
+            for event in [_map_devpost_hackathon(item)]
+            if event["name"] and event["url"]
+        )
+    return events
+
+
+async def _fetch_devfolio(
+    client: httpx.AsyncClient,
+    page_count: int = 1,
+) -> list:
+    events = []
+    for page in range(page_count):
+        response = await client.post(
+            "https://api.devfolio.co/api/search/hackathons",
+            json={
+                "type": "application_open",
+                "from": page * HACKATHON_PAGE_SIZE,
+                "size": HACKATHON_PAGE_SIZE,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        hits = payload.get("hits", {}).get("hits") if isinstance(payload, dict) else None
+        if not isinstance(hits, list):
+            raise ValueError("Devfolio returned an unexpected listings response.")
+        if not hits:
+            break
+        events.extend(
+            event for hit in hits
+            if isinstance(hit, dict)
+            for event in [_map_devfolio_hackathon(hit)]
+            if event["name"] and event["url"]
+        )
+    return events
+
+
+async def _fetch_unstop(
+    client: httpx.AsyncClient,
+    page_count: int = 1,
+) -> list:
+    events = []
+    for page in range(1, page_count + 1):
+        response = await client.get(
+            "https://unstop.com/api/public/opportunity/search-result",
+            params={
+                "opportunity": "hackathons",
+                "page": page,
+                "per_page": HACKATHON_PAGE_SIZE,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data") if isinstance(payload, dict) else None
+        items = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("Unstop returned an unexpected listings response.")
+        if not items:
+            break
+        events.extend(
+            event for item in items
+            if isinstance(item, dict)
+            and str(item.get("regn_open", "1")).casefold() not in {"0", "false", "no"}
+            for event in [_map_unstop_hackathon(item)]
+            if event["name"] and event["url"]
+        )
+    return events
+
+
+async def _fetch_platform(
+    platform: str,
+    fetcher,
+    client: httpx.AsyncClient,
+    page_count: int,
+) -> tuple:
+    try:
+        return platform, await fetcher(client, page_count), False
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        logger.warning("Could not fetch %s hackathons directly: %s", platform, exc)
+        return platform, [], True
 
 
 @router.post("/hackathons")
 async def find_hackathons(req: DiscoveryRequest):
-    query_str = f"upcoming hackathons 2026 {req.query} Devpost Devfolio Unstop"
-    raw_results = web_search(query_str, max_results=8)
-
-    # Use LLM to structure real web findings into clean event cards
-    prompt = f"""
-Given these real web search results for upcoming hackathons:
-{json.dumps(raw_results)}
-
-Format the most relevant hackathons into a JSON array of events:
-[
-  {{
-    "name": "Hackathon Name",
-    "platform": "Devpost | Devfolio | Unstop | Other",
-    "url": "https://...",
-    "dates": "e.g. Dec 2026 or Spring 2027",
-    "mode": "Online or In-person City",
-    "prize": "Prize amount or Perks",
-    "tags": ["AI/ML", "Web3", "Open Theme"],
-    "left": "e.g. 15 days left or Upcoming"
-  }}
-]
-Return ONLY a valid JSON array.
-"""
-    structured = run_agent(prompt=prompt, skills=["researcher"], use_code_mode=False)
-    try:
-        match = re.search(r"\[.*\]", structured, re.DOTALL)
-        if match:
-            return {"events": json.loads(match.group(0))}
-    except Exception:
-        pass
-
-    # Fallback to direct search results mapping
+    location = (req.location or "").strip()[:120]
+    topic = req.query.strip()[:120]
+    pages_per_source = LOCAL_SEARCH_PAGE_COUNT if location else 1
     events = []
-    for r in raw_results:
-        if not r.get("title") or "error" in r:
+    source_errors = []
+    seen_urls = set()
+    seen_events = set()
+
+    fetchers = (
+        ("Devpost", _fetch_devpost),
+        ("Devfolio", _fetch_devfolio),
+        ("Unstop", _fetch_unstop),
+    )
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(15.0, connect=5.0),
+        follow_redirects=True,
+        headers={"User-Agent": "ARK-Hackathon-Discovery/1.0"},
+    ) as client:
+        results = await asyncio.gather(
+            *(
+                _fetch_platform(platform, fetcher, client, pages_per_source)
+                for platform, fetcher in fetchers
+            )
+        )
+
+    for platform, source_events, unavailable in results:
+        if unavailable:
+            source_errors.append(platform)
             continue
-        platform = "Devpost" if "devpost" in r.get("url", "").lower() else ("Devfolio" if "devfolio" in r.get("url", "").lower() else "Unstop")
-        events.append({
-            "name": r.get("title", "Hackathon").split(" - ")[0][:40],
-            "platform": platform,
-            "url": r.get("url", "#"),
-            "dates": "Upcoming 2026-2027",
-            "mode": "Online",
-            "prize": "Prizes & Grants",
-            "tags": ["Open Source", "Tech"],
-            "left": "Open Now",
-        })
-    return {"events": events}
+        for event in source_events:
+            searchable_text = " ".join(
+                [event["name"], event["snippet"], *event["tags"]]
+            ).casefold()
+            if topic and topic.casefold() not in searchable_text:
+                continue
+            if location and not _matches_local_hackathon(event, location):
+                continue
+            url_key = event["url"].rstrip("/").casefold()
+            event_key = (
+                platform.casefold(),
+                re.sub(r"\W+", " ", event["name"].casefold()).strip(),
+                re.sub(r"\W+", " ", event["location"].casefold()).strip(),
+            )
+            if url_key in seen_urls or event_key in seen_events:
+                continue
+            seen_urls.add(url_key)
+            seen_events.add(event_key)
+            events.append(event)
+
+    return {
+        "events": events,
+        "source_errors": source_errors,
+        "search_limit_per_source": HACKATHON_PAGE_SIZE * pages_per_source,
+    }
 
 
 COURSE_PLATFORMS = [
