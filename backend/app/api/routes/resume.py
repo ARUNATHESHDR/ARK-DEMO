@@ -19,12 +19,14 @@ from app.models.schemas import (
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
 
-def parse_and_tailor(aimed_role: str, target_company: str, resume_text: str, github_username: str = "", leetcode_username: str = ""):
+def parse_and_tailor(aimed_role: str, target_company: str, resume_text: str, github_username: str = "", leetcode_username: str = "", job_description=""):
     prompt = f"""
 You are an elite Senior Staff SWE (20+ years experience).
 Tailor the candidate's uploaded resume for the role: "{aimed_role}" at target company: "{target_company or 'Top Tech'}".
 Candidate GitHub: {github_username or 'None'}
 Candidate LeetCode: {leetcode_username or 'None'}
+Job Description:
+{job_description}
 
 Candidate Uploaded Resume:
 {resume_text}
@@ -94,6 +96,7 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
         resume_text=req.resume_text,
         github_username=req.github_username or "",
         leetcode_username=req.leetcode_username or "",
+        job_description=req.job_description or "",
     )
 
     record = TailoredResume(
@@ -129,6 +132,34 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
     )
 
 
+def extract_text_from_upload(filename: str, contents: bytes, pdf_only: bool = False) -> str:
+    """Extract readable text from an uploaded resume file (PDF or plain text)."""
+    lower_name = (filename or "").lower()
+    extracted_text = ""
+
+    if lower_name.endswith(".pdf"):
+        try:
+            reader = PdfReader(io.BytesIO(contents))
+            for page in reader.pages:
+                extracted_text += (page.extract_text() or "") + "\n"
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {str(e)}")
+    elif pdf_only and not lower_name.endswith(".txt"):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Please upload your original resume as a PDF file.",
+        )
+    else:
+        extracted_text = contents.decode("utf-8", errors="ignore")
+
+    if not extracted_text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file contained no selectable text. If this is a scanned PDF, please upload a text-based PDF.",
+        )
+    return extracted_text
+
+
 @router.post("/upload")
 async def upload_resume_file(
     file: UploadFile = File(...),
@@ -139,20 +170,7 @@ async def upload_resume_file(
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
-    extracted_text = ""
-
-    if file.filename.endswith(".pdf"):
-        try:
-            reader = PdfReader(io.BytesIO(contents))
-            for page in reader.pages:
-                extracted_text += (page.extract_text() or "") + "\n"
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {str(e)}")
-    else:
-        extracted_text = contents.decode("utf-8", errors="ignore")
-
-    if not extracted_text.strip():
-        raise HTTPException(status_code=400, detail="The uploaded file contained no readable text.")
+    extracted_text = extract_text_from_upload(file.filename or "", contents)
 
     # Auto-extract GitHub handle from resume if not explicitly passed
     if not github_username:

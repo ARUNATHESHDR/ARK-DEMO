@@ -64,5 +64,24 @@ export const fetchHackathons = (query) =>
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
 
-export const fetchJobs = (query, aimed_role) =>
-  apiRequest('/discover/jobs', 'POST', { query, aimed_role });
+export const fetchJobs = (payload) =>
+  apiRequest('/discover/jobs', 'POST', payload);
+
+export const discoverJobsFromResume = async (formData) => {
+  const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!response.ok) {
+    let message = `Resume job discovery failed (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.detail) message = data.detail;
+    } catch {
+      const errText = await response.text().catch(() => '');
+      if (errText) message = errText;
+    }
+    throw new Error(message);
+  }
+  return response.json();
+};

@@ -287,3 +287,5 @@ mark.tl{background:rgba(217,87,58,.15);color:inherit;border-radius:3px;padding:0
 .chat-hd{padding-left:50px}
 .orbtn{padding:6px;margin:-6px}
 .ask-top{gap:12px}
+.spin{animation:ark-spin 1s linear infinite}
+@keyframes ark-spin{to{transform:rotate(360deg)}}

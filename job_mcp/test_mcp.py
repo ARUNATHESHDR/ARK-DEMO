@@ -1,67 +1,56 @@
 import asyncio
+import json
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-async def main():
-    server = StdioServerParameters(
-        command="python",
-        args=["server.py"]
-    )
+server_params = StdioServerParameters(
+    command="python",
+    args=["server.py"],
+)
 
-    async with stdio_client(server) as (read, write):
+async def main():
+    async with stdio_client(server_params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
 
-            # 1. Save application
-            saved = await session.call_tool(
-                "save_application",
+            result = await session.call_tool(
+                "rank_jobs",
                 arguments={
-                    "job_title": "Data Analyst Intern",
-                    "company": "Example Company",
-                    "job_url": "https://example.com/job/123",
-                    "notes": "Test application"
+                    "skills": ["Python", "SQL", "Pandas", "Excel"],
+                    "preferences": ["remote", "India"],
+                    "keyword": "Data Analyst",
+                    "limit": 10
                 }
             )
 
-            for content in saved.content:
-                if hasattr(content, "text"):
-                    print("\nSAVE RESULT:")
-                    print(content.text)
+            print("\nTop ranked jobs:\n")
 
-            # 2. List applications
-            listed = await session.call_tool(
-                "list_applications",
-                arguments={}
-            )
+            for content in result.content:
+                if not hasattr(content, "text"):
+                    continue
 
-            for content in listed.content:
-                if hasattr(content, "text"):
-                    print("\nLIST RESULT:")
-                    print(content.text)
+                try:
+                    data = json.loads(content.text)
 
-            # 3. Update application status
-            updated = await session.call_tool(
-                "update_application_status",
-                arguments={
-                    "application_id": 1,
-                    "status": "applied"
-                }
-            )
+                    if isinstance(data, dict):
+                        jobs = [data]
+                    elif isinstance(data, list):
+                        jobs = data
+                    else:
+                        jobs = []
 
-            for content in updated.content:
-                if hasattr(content, "text"):
-                    print("\nUPDATE RESULT:")
-                    print(content.text)
+                    for i, job in enumerate(jobs, 1):
+                        if not isinstance(job, dict):
+                            continue
 
-            # 4. List again
-            listed_again = await session.call_tool(
-                "list_applications",
-                arguments={}
-            )
+                        print(f"{i}. {job.get('title')} — {job.get('company')}")
+                        print(f"   Match score: {job.get('match_score')}%")
+                        print(f"   Location: {job.get('location')}")
+                        print(f"   Matched skills: {', '.join(job.get('matched_skills', []))}")
+                        print(f"   URL: {job.get('url')}")
+                        print()
 
-            for content in listed_again.content:
-                if hasattr(content, "text"):
-                    print("\nFINAL LIST:")
+                except json.JSONDecodeError:
                     print(content.text)
 
 asyncio.run(main())

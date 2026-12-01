@@ -9,6 +9,7 @@ import Progress from './pages/Progress.jsx'
 import Courses from './pages/Courses.jsx'
 import Login from './pages/Login.jsx'
 import Hackathons from './pages/Hackathons.jsx'
+import Jobs from './pages/Jobs.jsx'
 
 export const ROUTES = {
   home: Landing,
@@ -19,6 +20,7 @@ export const ROUTES = {
   courses: Courses,
   hackathons: Hackathons,
   login: Login,
+  jobs: Jobs,
 }
 const read = () => (location.hash.slice(1) in ROUTES ? location.hash.slice(1) : 'home')
 

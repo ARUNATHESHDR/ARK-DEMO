@@ -1,9 +1,12 @@
 import json
 import re
-from fastapi import APIRouter
+from fastapi import APIRouter, File, Form, UploadFile
 from app.agents.orchestrator import run_agent
-from app.models.schemas import DiscoveryRequest
+from app.api.routes.resume import extract_text_from_upload
+from app.models.schemas import DiscoveryRequest, JobSearchRequest
 from app.sdk.ark_tools import web_search
+from app.services.job_service import search_jobs, rank_jobs, match_jobs_to_resume
+from app.services.resume_profile import extract_resume_profile
 
 router = APIRouter(prefix="/discover", tags=["Discovery"])
 
@@ -13,7 +16,6 @@ async def find_hackathons(req: DiscoveryRequest):
     query_str = f"upcoming hackathons 2026 {req.query} Devpost Devfolio Unstop"
     raw_results = web_search(query_str, max_results=8)
 
-    # Use LLM to structure real web findings into clean event cards
     prompt = f"""
 Given these real web search results for upcoming hackathons:
 {json.dumps(raw_results)}
@@ -41,7 +43,6 @@ Return ONLY a valid JSON array.
     except Exception:
         pass
 
-    # Fallback to direct search results mapping
     events = []
     for r in raw_results:
         if not r.get("title") or "error" in r:
@@ -109,7 +110,51 @@ Return ONLY a valid JSON array.
 
 
 @router.post("/jobs")
-async def find_jobs(req: DiscoveryRequest):
-    query_str = f"hiring software engineer {req.aimed_role or req.query} jobs careers"
-    raw_results = web_search(query_str, max_results=8)
-    return {"jobs": raw_results}
+async def find_jobs(req: JobSearchRequest):
+    jobs = await search_jobs(
+        keyword=req.keyword,
+        location=req.location,
+        remote_only=req.remote_only,
+        limit=100,
+    )
+
+    if req.skills:
+        jobs = await rank_jobs(
+            skills=req.skills,
+            preferences=req.preferences,
+            keyword=req.keyword,
+            limit=req.limit,
+            jobs=jobs,
+        )
+    else:
+        jobs = jobs[:max(1, min(req.limit, 100))]
+
+    return {"jobs": jobs, "total": len(jobs)}
+
+
+@router.post("/jobs/from-resume")
+async def find_jobs_from_resume(
+    file: UploadFile = File(...),
+    location: str = Form(""),
+    remote_only: bool = Form(False),
+    limit: int = Form(20),
+):
+    contents = await file.read()
+    extracted_text = extract_text_from_upload(file.filename or "", contents, pdf_only=True)
+    profile = extract_resume_profile(extracted_text)
+
+    if not profile["technical_skills"] and not profile["keywords"]:
+        return {
+            "profile": profile,
+            "jobs": [],
+            "total": 0,
+            "message": "No recognizable technical skills or role keywords were found in the uploaded resume.",
+        }
+
+    jobs = await match_jobs_to_resume(
+        profile=profile,
+        location=location,
+        remote_only=remote_only,
+        limit=limit,
+    )
+    return {"profile": profile, "jobs": jobs, "total": len(jobs)}
