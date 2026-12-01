@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.orchestrator import run_agent
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.db_models import TailoredResume
 from app.models.schemas import (
@@ -15,11 +16,20 @@ from app.models.schemas import (
     SaveTailoredResumeRequest,
     SuggestionItem,
 )
+from app.services.resume_profile import is_error_placeholder
 
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
 
 def parse_and_tailor(aimed_role: str, target_company: str, resume_text: str, github_username: str = "", leetcode_username: str = "", job_description=""):
+    if not settings.GROQ_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="GROQ_API_KEY is not set in backend/.env. Configure it before tailoring and saving a resume to Tailored Vault.",
+        )
+
+    use_code_mode = bool((github_username or "").strip() or (leetcode_username or "").strip())
+
     prompt = f"""
 You are an elite Senior Staff SWE (20+ years experience).
 Tailor the candidate's uploaded resume for the role: "{aimed_role}" at target company: "{target_company or 'Top Tech'}".
@@ -53,8 +63,18 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
   "full_tailored_text": "The entire tailored resume formatted cleanly in markdown."
 }}
 """
-    raw_output = run_agent(prompt=prompt, skills=["resume_tailor", "researcher"], use_code_mode=True)
-    
+    raw_output = run_agent(
+        prompt=prompt,
+        skills=["resume_tailor", "researcher"],
+        use_code_mode=use_code_mode,
+    )
+
+    if is_error_placeholder(raw_output):
+        raise HTTPException(
+            status_code=502,
+            detail=f"Resume tailoring agent failed instead of generating Markdown: {raw_output}",
+        )
+
     json_match = re.search(r"\{.*\}", raw_output, re.DOTALL)
     data = {}
     if json_match:
@@ -62,6 +82,13 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
             data = json.loads(json_match.group(0))
         except Exception:
             pass
+
+    if not data or not (data.get("full_tailored_text") or "").strip():
+        if not raw_output.strip() or is_error_placeholder(raw_output):
+            raise HTTPException(
+                status_code=502,
+                detail="Resume tailoring agent returned empty or invalid output instead of Markdown.",
+            )
 
     summary_orig = data.get("summary_original") or resume_text[:120] + "..."
     summary_tail = data.get("summary_tailored") or f"Results-driven engineer focused on {aimed_role} with strong problem solving."
@@ -110,7 +137,7 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
             "added_skills": result["added_skills"],
             "skill_gaps": result["skill_gaps"],
             "bullet_improvements": result["bullet_improvements"],
-            "suggestions": [s.dict() for s in result["suggestions"]],
+            "suggestions": [s.model_dump() for s in result["suggestions"]],
             "full_tailored_text": result["full_tailored_text"],
         }),
     )
@@ -203,7 +230,7 @@ async def upload_resume_file(
             "added_skills": result["added_skills"],
             "skill_gaps": result["skill_gaps"],
             "bullet_improvements": result["bullet_improvements"],
-            "suggestions": [s.dict() for s in result["suggestions"]],
+            "suggestions": [s.model_dump() for s in result["suggestions"]],
             "full_tailored_text": result["full_tailored_text"],
         }),
     )
@@ -225,12 +252,20 @@ async def get_resume_history(db: AsyncSession = Depends(get_db)):
     rows = result.scalars().all()
     history = []
     for r in rows:
-        parsed = json.loads(r.tailored_json) if r.tailored_json else {}
+        try:
+            parsed = json.loads(r.tailored_json) if r.tailored_json else {}
+        except Exception:
+            parsed = {}
+        if not isinstance(parsed, dict):
+            parsed = {}
+        full_md = parsed.get("full_tailored_text")
+        has_valid_markdown = isinstance(full_md, str) and bool(full_md.strip()) and not is_error_placeholder(full_md)
         history.append({
             "id": r.id,
             "aimed_role": r.aimed_role,
             "target_company": r.target_company,
             "created_at": r.created_at.isoformat(),
+            "has_valid_markdown": has_valid_markdown,
             **parsed,
         })
     return history
@@ -238,6 +273,11 @@ async def get_resume_history(db: AsyncSession = Depends(get_db)):
 
 @router.post("/save")
 async def save_custom_tailored_resume(req: SaveTailoredResumeRequest, db: AsyncSession = Depends(get_db)):
+    if is_error_placeholder(req.tailored_text):
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot save empty or error-placeholder text as a Tailored Vault Markdown resume.",
+        )
     record = TailoredResume(
         aimed_role=req.aimed_role,
         target_company=req.target_company or "",

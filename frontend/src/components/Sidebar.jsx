@@ -1,9 +1,10 @@
-import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, User, Briefcase } from 'lucide-react'
+import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, User, Briefcase, ClipboardCheck } from 'lucide-react'
 
 const items = [
   ['home', Mountain, 'Base camp'],
   ['resume', FileText, 'Resume tailor'],
   ['jobs', Briefcase, 'Job discovery'],
+  ['applications', ClipboardCheck, 'Applications'],
   ['vault', Archive, 'Tailored vault'],
   ['interview', Mic, 'Mock interview'],
   ['progress', TrendingUp, 'Progress'],

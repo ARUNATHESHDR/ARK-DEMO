@@ -10,7 +10,7 @@ PROGRAMMING_LANGUAGES: List[tuple[str, str]] = [
     ("Java", r"(?<![a-z0-9_])java(?![a-z0-9_])"),
     ("C++", r"(?<![a-z0-9_])c\+\+(?![a-z0-9_])"),
     ("C#", r"(?<![a-z0-9_])c#(?![a-z0-9_])"),
-    ("Go", r"(?<![a-z0-9_])golang(?![a-z0-9_])|(?:^|[,/|•:\s])Go(?=\s*[,/|;\n]|$)"),
+    ("Go", r"(?<![a-z0-9_])golang(?![a-z0-9_])|(?:^|[,/|•:\s*`])Go(?=\s*[,/|;\n*`]|$)"),
     ("Rust", r"(?<![a-z0-9_])rust(?![a-z0-9_])"),
     ("SQL", r"(?<![a-z0-9_])sql(?![a-z0-9_])"),
     ("HTML", r"(?<![a-z0-9_])html5?(?![a-z0-9_])"),
@@ -21,8 +21,8 @@ PROGRAMMING_LANGUAGES: List[tuple[str, str]] = [
     ("Kotlin", r"(?<![a-z0-9_])kotlin(?![a-z0-9_])"),
     ("Scala", r"(?<![a-z0-9_])scala(?![a-z0-9_])"),
     ("Bash", r"(?<![a-z0-9_])(?:bash|shell scripting)(?![a-z0-9_])"),
-    ("R", r"(?:^|[,/|•:]\s*)R(?=\s*[,/|;\n]|$)"),
-    ("C", r"(?<![a-z0-9_])c/c\+\+(?![a-z0-9_])|(?:^|[,/|•:]\s*)C(?=\s*[,/|;\n]|$)"),
+    ("R", r"(?:^|[,/|•:\s*`])R(?=\s*[,/|;\n*`]|$)"),
+    ("C", r"(?<![a-z0-9_])c/c\+\+(?![a-z0-9_])|(?:^|[,/|•:\s*`])C(?=\s*[,/|;\n*`]|$)"),
 ]
 
 TOOLS_AND_TECHNOLOGIES: List[tuple[str, str]] = [
@@ -121,7 +121,7 @@ def _extract_sections(text: str) -> Dict[str, List[str]]:
         if not line:
             continue
 
-        normalized_header = re.sub(r"[:\-–—|\s]+$", "", line).lower()
+        normalized_header = re.sub(r"^[#>*\-\s_`]+|[#*_:`\-–—|\s]+$", "", line).lower()
         matched_section = None
         if len(normalized_header) <= 40:
             for sec, aliases in SECTION_HEADERS.items():
@@ -134,9 +134,94 @@ def _extract_sections(text: str) -> Dict[str, List[str]]:
             continue
 
         if current and len(sections[current]) < 6:
-            sections[current].append(line[:200])
+            cleaned_line = re.sub(r"^[-*•]\s+", "", line).strip()
+            if cleaned_line:
+                sections[current].append(cleaned_line[:200])
 
     return sections
+
+
+ERROR_PLACEHOLDER_PREFIXES = (
+    "groq_api_key is not set",
+    "agent reached max iterations",
+    "execution error",
+    "sandbox execution failure",
+    "llm api error",
+)
+
+
+def is_error_placeholder(text: str | None) -> bool:
+    """Return True when text is empty or matches a known agent/tailoring error string."""
+    if not isinstance(text, str):
+        return True
+    cleaned = text.strip().lower()
+    if not cleaned:
+        return True
+    return any(cleaned.startswith(prefix) for prefix in ERROR_PLACEHOLDER_PREFIXES)
+
+
+def extract_skill_evidence(resume_text: str, skills: List[str]) -> List[Dict[str, str]]:
+    """Find verbatim resume lines supporting each matched skill without inventing evidence."""
+    if not resume_text or not skills:
+        return []
+
+    evidence: List[Dict[str, str]] = []
+    current_section = "Resume"
+    lines_with_sections: List[tuple[str, str]] = []
+
+    for raw_line in resume_text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
+            continue
+        normalized_header = re.sub(r"^[#>*\-\s_`]+|[#*_:`\-–—|\s]+$", "", line).lower()
+        if len(normalized_header) <= 40:
+            matched_sec = None
+            for sec, aliases in SECTION_HEADERS.items():
+                if normalized_header in aliases:
+                    matched_sec = sec.title()
+                    break
+            if matched_sec:
+                current_section = matched_sec
+                continue
+
+        cleaned_line = re.sub(r"^[-*•]\s+", "", line).strip()
+        if cleaned_line:
+            lines_with_sections.append((current_section, cleaned_line))
+
+    catalog_map = {
+        label.lower(): (pattern, label in {"Go", "R", "C"})
+        for label, pattern in PROGRAMMING_LANGUAGES + TOOLS_AND_TECHNOLOGIES + DOMAIN_KEYWORDS
+    }
+
+    seen_pairs = set()
+    # Prefer Experience and Projects lines over generic Skills lists
+    section_priority = {"Experience": 0, "Projects": 1, "Education": 2, "Resume": 3, "Skills": 4}
+    ordered_lines = sorted(lines_with_sections, key=lambda x: section_priority.get(x[0], 3))
+
+    for skill in skills:
+        key = (skill or "").strip().lower()
+        if not key:
+            continue
+        if key in catalog_map:
+            pattern, case_sensitive = catalog_map[key]
+            flags = 0 if case_sensitive else re.IGNORECASE
+        else:
+            pattern = rf"(?<![a-z0-9_]){re.escape(key)}(?![a-z0-9_])"
+            flags = re.IGNORECASE
+
+        for sec, line in ordered_lines:
+            if re.search(pattern, line, flags):
+                pair = (skill, line)
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    evidence.append({
+                        "skill": skill,
+                        "source": sec,
+                        "snippet": line[:220],
+                    })
+                break
+
+    return evidence
 
 
 def extract_resume_profile(resume_text: str) -> Dict[str, object]:

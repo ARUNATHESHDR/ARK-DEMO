@@ -1,14 +1,58 @@
-from fastapi import APIRouter
-from app.models.schemas import TrackerRequest, TrackerResponse
+from datetime import date, datetime, timezone
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.orchestrator import run_agent
+from app.core.database import get_db
+from app.models.db_models import JobApplication
+from app.models.schemas import (
+    JobApplicationCreate,
+    JobApplicationUpdate,
+    TrackerRequest,
+    TrackerResponse,
+)
 from app.sdk.ark_tools import (
     get_codechef_stats,
     get_github_stats,
     get_hackerrank_stats,
     get_leetcode_stats,
 )
-from app.agents.orchestrator import run_agent
+from app.services.job_service import is_valid_job_url
 
-router = APIRouter(prefix="/tracker", tags=["Progress Tracker"])
+router = APIRouter(prefix="/tracker", tags=["Progress & Application Tracker"])
+
+APPLICATION_STATUSES = (
+    "Saved",
+    "Applied",
+    "Interview",
+    "Assessment",
+    "Offer",
+    "Rejected",
+    "Withdrawn",
+)
+
+
+def _normalize_url(url: str) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _serialize_application(row: JobApplication) -> dict:
+    return {
+        "id": row.id,
+        "job_title": row.job_title,
+        "company": row.company,
+        "job_url": row.job_url,
+        "source": row.source,
+        "location": row.location,
+        "description": row.description,
+        "status": row.status,
+        "date_saved": row.date_saved.isoformat() if row.date_saved else None,
+        "date_applied": row.date_applied,
+        "notes": row.notes or "",
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
 
 
 @router.post("/progress", response_model=TrackerResponse)
@@ -41,3 +85,138 @@ Provide a crisp 3-4 sentence professional assessment:
         hackerrank=hr,
         ai_analysis=ai_report,
     )
+
+
+@router.get("/applications")
+async def list_applications(
+    status: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(JobApplication).order_by(JobApplication.date_saved.desc()))
+    all_rows = result.scalars().all()
+
+    counts = {s: 0 for s in APPLICATION_STATUSES}
+    for row in all_rows:
+        if row.status in counts:
+            counts[row.status] += 1
+
+    filtered = all_rows
+    if status and status != "All":
+        if status not in APPLICATION_STATUSES:
+            raise HTTPException(status_code=400, detail=f"Invalid status filter: {status}")
+        filtered = [r for r in filtered if r.status == status]
+
+    query_text = (q or "").strip().lower()
+    if query_text:
+        filtered = [
+            r for r in filtered
+            if query_text in (
+                f"{r.job_title} {r.company} {r.location} {r.source} {r.notes}"
+            ).lower()
+        ]
+
+    return {
+        "applications": [_serialize_application(r) for r in filtered],
+        "total": len(filtered),
+        "total_all": len(all_rows),
+        "counts": counts,
+    }
+
+
+@router.post("/applications", status_code=201)
+async def create_application(
+    req: JobApplicationCreate,
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_valid_job_url(req.job_url):
+        raise HTTPException(
+            status_code=400,
+            detail="A valid external job posting URL is required to save a job.",
+        )
+
+    norm_url = _normalize_url(req.job_url)
+    existing_by_url = await db.execute(
+        select(JobApplication).where(JobApplication.normalized_url == norm_url)
+    )
+    if existing_by_url.scalars().first():
+        raise HTTPException(
+            status_code=409,
+            detail="This job is already saved in your Application Tracker.",
+        )
+
+    # Also prevent duplicate (title, company) when both are present
+    title_l = req.job_title.strip().lower()
+    company_l = req.company.strip().lower()
+    if company_l:
+        existing_all = (await db.execute(select(JobApplication))).scalars().all()
+        for row in existing_all:
+            if row.job_title.strip().lower() == title_l and row.company.strip().lower() == company_l:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This job is already saved in your Application Tracker.",
+                )
+
+    applied_date = req.date_applied
+    if req.status == "Applied" and not applied_date:
+        applied_date = date.today().isoformat()
+
+    now = datetime.now(timezone.utc)
+    record = JobApplication(
+        job_title=req.job_title.strip(),
+        company=req.company.strip(),
+        job_url=req.job_url.strip(),
+        normalized_url=norm_url,
+        source=req.source.strip(),
+        location=req.location.strip(),
+        description=(req.description or "").strip(),
+        status=req.status,
+        date_saved=now,
+        date_applied=applied_date,
+        notes=(req.notes or "").strip(),
+        updated_at=now,
+    )
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+    return _serialize_application(record)
+
+
+@router.patch("/applications/{app_id}")
+async def update_application(
+    app_id: int,
+    req: JobApplicationUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    record = await db.get(JobApplication, app_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Saved job application not found.")
+
+    if req.status is not None:
+        record.status = req.status
+        if req.status == "Applied" and not record.date_applied and req.date_applied is None:
+            record.date_applied = date.today().isoformat()
+
+    if req.date_applied is not None:
+        record.date_applied = req.date_applied or None
+
+    if req.notes is not None:
+        record.notes = req.notes
+
+    record.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(record)
+    return _serialize_application(record)
+
+
+@router.delete("/applications/{app_id}")
+async def delete_application(
+    app_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    record = await db.get(JobApplication, app_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Saved job application not found.")
+    await db.delete(record)
+    await db.commit()
+    return {"status": "deleted", "id": app_id}

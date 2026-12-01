@@ -1,12 +1,15 @@
 import json
 import re
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator import run_agent
 from app.api.routes.resume import extract_text_from_upload
-from app.models.schemas import DiscoveryRequest, JobSearchRequest
+from app.core.database import get_db
+from app.models.db_models import TailoredResume
+from app.models.schemas import DiscoveryRequest, JobSearchRequest, VaultJobSearchRequest
 from app.sdk.ark_tools import web_search
 from app.services.job_service import search_jobs, rank_jobs, match_jobs_to_resume
-from app.services.resume_profile import extract_resume_profile
+from app.services.resume_profile import extract_resume_profile, is_error_placeholder
 
 router = APIRouter(prefix="/discover", tags=["Discovery"])
 
@@ -116,9 +119,10 @@ async def find_jobs(req: JobSearchRequest):
         location=req.location,
         remote_only=req.remote_only,
         limit=100,
+        skills=req.skills,
     )
 
-    if req.skills:
+    if req.skills and req.preferences:
         jobs = await rank_jobs(
             skills=req.skills,
             preferences=req.preferences,
@@ -132,6 +136,33 @@ async def find_jobs(req: JobSearchRequest):
     return {"jobs": jobs, "total": len(jobs)}
 
 
+async def _discover_jobs_for_resume_text(
+    resume_text: str,
+    location: str = "",
+    remote_only: bool = False,
+    limit: int = 20,
+    empty_message: str = "No recognizable technical skills or role keywords were found in the uploaded resume.",
+):
+    profile = extract_resume_profile(resume_text)
+
+    if not profile["technical_skills"] and not profile["keywords"]:
+        return {
+            "profile": profile,
+            "jobs": [],
+            "total": 0,
+            "message": empty_message,
+        }
+
+    jobs = await match_jobs_to_resume(
+        profile=profile,
+        location=location,
+        remote_only=remote_only,
+        limit=limit,
+        resume_text=resume_text,
+    )
+    return {"profile": profile, "jobs": jobs, "total": len(jobs)}
+
+
 @router.post("/jobs/from-resume")
 async def find_jobs_from_resume(
     file: UploadFile = File(...),
@@ -141,20 +172,67 @@ async def find_jobs_from_resume(
 ):
     contents = await file.read()
     extracted_text = extract_text_from_upload(file.filename or "", contents, pdf_only=True)
-    profile = extract_resume_profile(extracted_text)
-
-    if not profile["technical_skills"] and not profile["keywords"]:
-        return {
-            "profile": profile,
-            "jobs": [],
-            "total": 0,
-            "message": "No recognizable technical skills or role keywords were found in the uploaded resume.",
-        }
-
-    jobs = await match_jobs_to_resume(
-        profile=profile,
+    return await _discover_jobs_for_resume_text(
+        resume_text=extracted_text,
         location=location,
         remote_only=remote_only,
         limit=limit,
     )
-    return {"profile": profile, "jobs": jobs, "total": len(jobs)}
+
+
+@router.post("/jobs/from-vault")
+async def find_jobs_from_vault(
+    req: VaultJobSearchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    record = await db.get(TailoredResume, req.resume_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Saved resume not found in Tailored Vault.")
+
+    try:
+        parsed = json.loads(record.tailored_json) if record.tailored_json else {}
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="Saved Tailored Vault resume data is malformed and cannot be parsed.",
+        )
+
+    if not isinstance(parsed, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="Saved Tailored Vault resume data is malformed and cannot be parsed.",
+        )
+
+    markdown_text = parsed.get("full_tailored_text")
+    if not isinstance(markdown_text, str) or not markdown_text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The selected Tailored Vault resume has no saved Markdown content.",
+        )
+
+    if is_error_placeholder(markdown_text):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Tailored Vault entry #{record.id} contains a saved tailoring error placeholder "
+                f"({markdown_text.strip()[:80]}) instead of resume Markdown content. "
+                "Configure GROQ_API_KEY in backend/.env and generate a new tailored resume, or select a valid Vault entry."
+            ),
+        )
+
+    result = await _discover_jobs_for_resume_text(
+        resume_text=markdown_text,
+        location=req.location,
+        remote_only=req.remote_only,
+        limit=req.limit,
+        empty_message="No recognizable technical skills or role keywords were found in the selected Tailored Vault resume.",
+    )
+    return {
+        "vault_resume": {
+            "id": record.id,
+            "aimed_role": record.aimed_role,
+            "target_company": record.target_company,
+            "created_at": record.created_at.isoformat(),
+        },
+        **result,
+    }

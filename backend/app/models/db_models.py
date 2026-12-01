@@ -19,6 +19,30 @@ class TailoredResume(Base):
     )
 
 
+class JobApplication(Base):
+    __tablename__ = "job_applications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    job_title: Mapped[str] = mapped_column(String(250), index=True)
+    company: Mapped[str] = mapped_column(String(200), default="")
+    job_url: Mapped[str] = mapped_column(String(1000), index=True)
+    normalized_url: Mapped[str] = mapped_column(String(1000), unique=True, index=True)
+    source: Mapped[str] = mapped_column(String(100), default="")
+    location: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(50), default="Saved", index=True)
+    date_saved: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    date_applied: Mapped[str | None] = mapped_column(String(30), nullable=True, default=None)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class InterviewSession(Base):
     __tablename__ = "interview_sessions"
 

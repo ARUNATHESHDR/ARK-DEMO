@@ -1,5 +1,6 @@
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from datetime import date
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, field_validator
 
 
 # ---- Tracker / Progress ----
@@ -105,3 +106,67 @@ class JobSearchRequest(BaseModel):
     skills: List[str] = []
     preferences: List[str] = []
     limit: int = 20
+
+
+class VaultJobSearchRequest(BaseModel):
+    resume_id: int
+    location: str = ""
+    remote_only: bool = False
+    limit: int = 20
+
+
+# ---- Job Application Tracker ----
+ApplicationStatus = Literal[
+    "Saved",
+    "Applied",
+    "Interview",
+    "Assessment",
+    "Offer",
+    "Rejected",
+    "Withdrawn",
+]
+
+
+class JobApplicationCreate(BaseModel):
+    job_title: str
+    company: str = ""
+    job_url: str
+    source: str = ""
+    location: str = ""
+    description: str = ""
+    status: ApplicationStatus = "Saved"
+    date_applied: Optional[str] = None
+    notes: str = ""
+
+    @field_validator("job_title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("job_title cannot be empty")
+        return cleaned
+
+    @field_validator("date_applied")
+    @classmethod
+    def validate_date_applied(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        date.fromisoformat(v.strip())
+        return v.strip()
+
+
+class JobApplicationUpdate(BaseModel):
+    status: Optional[ApplicationStatus] = None
+    date_applied: Optional[str] = None
+    notes: Optional[str] = None
+
+    @field_validator("date_applied")
+    @classmethod
+    def validate_date_applied(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return ""
+        date.fromisoformat(cleaned)
+        return cleaned
