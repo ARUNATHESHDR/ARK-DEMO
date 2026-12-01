@@ -7,7 +7,7 @@
 ## Tech Stack
 
 * **Backend:** FastAPI (Python 3), SQLAlchemy (Async) + SQLite (`aiosqlite`)
-* **LLM & Agent:** Groq API (`llama-3.3-70b-versatile`) with **Code Mode** sandboxed execution
+* **LLM & Agent:** Groq API with a custom `execute_python` Code Mode tool (subprocess execution; not a security-isolated sandbox)
 * **Voice:** ElevenLabs Text-to-Speech (TTS)
 * **Web Research & Platform Integrations:** Tavily Search API, GitHub REST API, LeetCode GraphQL, CodeChef & HackerRank profile adapters
 * **Frontend:** React + Vite (`frontend/`)
@@ -40,10 +40,9 @@ Ark/
 ```
 
 ### How Code Mode Works
-Instead of injecting dozens of large JSON tool schemas into every Groq prompt, ARK exposes a **single tool** (`execute_python`) to the LLM:
-1. The LLM writes a short Python script importing from `app.sdk.ark_tools`.
-2. `sandbox.py` executes the script in an isolated subprocess with a strict timeout.
-3. Large API responses (GitHub repos, LeetCode stats, Tavily search results) are filtered inside Python, and only the concise `print()` output is returned to the LLM—cutting context window usage and token costs significantly.
+ARK exposes one Groq function tool, `execute_python`. When Code Mode is enabled, the model can write Python that imports the profile and search helpers from `app.sdk.ark_tools`; the orchestrator runs it in a subprocess and returns its output to Groq. This is a custom tool loop, not an MCP client.
+
+Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and interview routes currently disable it or call their SDK helpers directly. The subprocess has a timeout but is not strongly isolated from its filesystem or network; do not treat it as a secure sandbox. Token savings are not established—the measured comparisons recorded in `WORKFLOW_REPORT.md` used more tokens for the tested Code Mode cases.
 
 ---
 
@@ -51,18 +50,20 @@ Instead of injecting dozens of large JSON tool schemas into every Groq prompt, A
 
 1. **Resume Tailoring (`/resume/tailor`, `/resume/history`)**
    * User submits their existing resume, aimed role, and optional GitHub/LeetCode usernames.
-   * Agent loads `resume_tailor` + `researcher` skills, fetches platform highlights via Code Mode, tailors the resume, and stores it in SQLite.
+   * Agent loads `resume_tailor` + `researcher` skills and enables Code Mode for optional platform lookups; route-level tool reliability has not been established. Tailored resumes are stored in SQLite.
 2. **Mock Interviews (`/interview/start`, `/interview/answer`)**
    * User selects `oa` or `technical` round, aimed role, and optional resume.
    * Agent loads `interviewer` (+ `researcher`) skills, asks questions, scores answers (`0-10`), gives strengths/gaps feedback, and optionally returns ElevenLabs base64 MP3 audio.
 3. **Job Discovery (`/discover/jobs`)**
-   * Agent uses `researcher` skill + Code Mode `web_search` to find postings across LinkedIn, Naukri, and company career pages.
+   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 4. **Course & Certification Discovery (`/discover/courses`)**
-   * Agent searches Coursera, Udemy, and freeCodeCamp for courses matching the user's target role.
+   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 5. **Hackathon Discovery (`/discover/hackathons`)**
-   * Agent searches Devpost, Devfolio, and Unstop for upcoming hackathons.
+   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 6. **Coding Progress Tracker (`/tracker/progress`)**
-   * Agent queries GitHub, LeetCode, CodeChef, and HackerRank via Code Mode and generates a unified progress report.
+   * Accepts optional GitHub, LeetCode, CodeChef, and HackerRank usernames. Submitted handles are fetched by the direct SDK adapters; successful stats are upserted into `coding_profile_snapshots`. `GET /tracker/profiles/{platform}/{username}` exposes a saved snapshot. The AI assessment runs with Code Mode disabled.
+
+Profile snapshots are keyed globally by platform and username; ARK authentication and per-user ownership are not implemented.
 
 ---
 
@@ -71,33 +72,39 @@ Instead of injecting dozens of large JSON tool schemas into every Groq prompt, A
 ### 1. Resume Tailoring
 - [x] FastAPI `/resume/tailor` and `/resume/history` endpoints
 - [x] `resume_tailor` skill prompt + SQLite storage (`TailoredResume`)
-- [ ] PDF/DOCX resume upload & parsing
+- [x] PDF/text resume upload & text extraction
+- [ ] DOCX resume parsing
 - [ ] Export tailored resume as downloadable PDF
-- [ ] Frontend UI integration
+- [x] Frontend UI integration
 
 ### 2. Mock Interviews (OA & Technical + Voice)
 - [x] FastAPI `/interview/start` and `/interview/answer` endpoints
 - [x] `interviewer` skill prompt + session transcript storage (`InterviewSession`)
 - [x] ElevenLabs TTS integration (`voice_service.py`)
-- [ ] Speech-to-Text (STT) for user voice answers
-- [ ] Frontend voice interview room UI
+- [x] Browser Speech API voice input
+- [x] Frontend voice interview room UI
 
 ### 3. Hackathon Discovery
-- [x] FastAPI `/discover/hackathons` endpoint using Code Mode + Tavily
-- [ ] Frontend hackathon feed & filters
+- [x] FastAPI `/discover/hackathons` endpoint using the search adapter (Code Mode disabled)
+- [x] Frontend hackathon feed
+- [ ] Hackathon feed filters
 
 ### 4. Course & Certification Discovery
-- [x] FastAPI `/discover/courses` endpoint using Code Mode + Tavily
-- [ ] Frontend course recommendations UI
+- [x] FastAPI `/discover/courses` endpoint using the search adapter (Code Mode disabled)
+- [x] Frontend course recommendations UI
 
 ### 5. Job Discovery
-- [x] FastAPI `/discover/jobs` endpoint using Code Mode + Tavily
+- [x] FastAPI `/discover/jobs` endpoint using the search adapter (Code Mode disabled)
 - [ ] Frontend job board UI & resume-match scoring
 
 ### 6. Coding Progress Tracker
 - [x] FastAPI `/tracker/progress` endpoint
 - [x] GitHub, LeetCode, CodeChef, and HackerRank adapters in `ark_tools.py`
-- [ ] Frontend progress dashboard & charts
+- [x] Optional username entry and explicit Proceed action in the frontend
+- [x] Successful profile snapshot persistence and retrieval endpoint
+- [x] Frontend progress dashboard
+- [ ] Per-account profile ownership (requires authentication)
+- [ ] Verify live provider behavior and data freshness for all platforms
 
 ---
 

@@ -3,6 +3,12 @@
 Audit date: 2026-12-01  
 Scope: repository source, tracked Markdown, local configuration names/status (no secret values), local API smoke tests, public adapter calls, MCP handshakes, and frontend production build. No existing source files were changed.
 
+## Implementation update — December 1, 2026
+
+After this audit snapshot, the optional coding-profile submission and persistence flow was implemented. The Progress UI now has a Proceed action and four optional handles. `POST /tracker/progress` skips blank handles, trims submitted usernames, and upserts successful responses into `coding_profile_snapshots`; `GET /tracker/profiles/{platform}/{username}` retrieves a saved snapshot. The tracker still calls its SDK adapters directly and runs its Groq assessment with Code Mode disabled. Snapshots are shared by platform and username, not scoped to an authenticated account.
+
+Validation since the audit: the frontend production build passed. An isolated in-memory SQLite API test with mocked providers passed for blank input, all four profile types, snapshot retrieval, upsert, and provider-error handling. This did **not** retest live platform APIs, Groq, or the prior rate-limit failures described below. Treat the original audit results as a dated snapshot, not verification of the updated route's live external behavior.
+
 ## Executive summary
 
 ARK's FastAPI app starts and its frontend builds. Two standalone stdio MCP servers are present and advertise seven tools, but **the in-app Groq agent is not an MCP client**. Its current Code Mode is a Groq function call that runs model-generated Python in a subprocess. Progress and discovery routes call SDK functions directly.
@@ -21,7 +27,7 @@ Smoke tests found two concrete live failures: `/discover/hackathons` and `/track
 | Job discovery | **VERIFIED WORKING, results not verified as active jobs** | `/discover/jobs` returned 200 with 8 search results; first result title was “Now Hiring: 4,000 Backend Software Engineer Jobs” from Indeed. Search snippets do not prove a listing is current or genuine. |
 | Course discovery | **VERIFIED WORKING, enrichment not independently verified** | `/discover/courses` returned 200 with 5 results, first linked to Coursera. `hours` and `level` are generated/enriched fields without source validation. |
 | Hackathon discovery | **EXISTS BUT BROKEN for this live request** | `/discover/hackathons` returned 500. Uvicorn traceback shows an uncaught `groq.RateLimitError` for an estimated 1,032 output tokens against a 1,000 OTPM limit. |
-| Progress tracker | **EXISTS BUT BROKEN for this live request** | `/tracker/progress` returned 500 with the same Groq output-token rate-limit failure. The route fetches profiles before calling Groq, but did not return those stats to the caller. |
+| Progress tracker | **AUDIT-TIME FAILURE; UPDATED LIVE STATUS UNVERIFIED** | The original `/tracker/progress` call returned 500 with a Groq output-token rate-limit failure. Since then, profile persistence/retrieval passed isolated tests with mocked providers; the updated route's live provider and Groq behavior was not retested. |
 | Standalone MCP servers | **VERIFIED: protocol/tool discovery works locally** | A Python MCP client initialized both stdio servers and listed all 4 coding-profile tools and all 3 discovery tools. `backend/app/mcp_servers/*.py`. |
 | MCP use by ARK's Groq agent | **MISSING** | No application MCP client/connection manager exists. `backend/app/agents/orchestrator.py::run_agent` sends a manually declared `execute_python` tool; routes call SDK functions or that Groq loop directly. |
 | Persistent database | **UNVERIFIED / no expected file found** | `backend/ark.db` was absent. The audit ran with in-memory SQLite; ORM-created tables matched the two SQLAlchemy models. The configured URL is `sqlite+aiosqlite:///./ark.db` (relative to process working directory). |

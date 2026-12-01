@@ -2,6 +2,12 @@
 
 [OBSERVED] Audit date: 2026-12-01. The audit included source inspection, Groq request instrumentation, local sandbox probes, live API route calls using synthetic inputs and in-memory SQLite, one ElevenLabs request, and a frontend production build. No existing application code was changed; the scratch runner/results were used only for this audit.
 
+## Implementation update — December 1, 2026
+
+After the audit above, the Progress Tracker gained optional username submission for GitHub, LeetCode, HackerRank, and CodeChef. Successful direct SDK fetches are now saved/upserted in SQLite table `coding_profile_snapshots`, and `GET /tracker/profiles/{platform}/{username}` retrieves them. The tracker AI assessment remains Code Mode-disabled; these changes do not connect the MCP servers to the live app.
+
+The updated frontend production build passed. An isolated SQLite API test with mocked providers passed for blank handles, trimming, persistence/retrieval for all four platforms, upsert, and non-persistence of provider error results. Live provider and Groq calls were not repeated, so the audit observations below remain historical and are not proof of the updated route's live external behavior. Profile snapshots are shared by platform and username because the app has no authenticated account association.
+
 ## Redacted key/config checks
 
 [OBSERVED] The settings probe printed presence only, never key values:
