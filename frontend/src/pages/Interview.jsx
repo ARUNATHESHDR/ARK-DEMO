@@ -230,7 +230,17 @@ const [co, setCo] = useState(seed.company || 'Google')
     stop() // silence the interviewer so the mic does not hear it
     start()
   }
-
+  const goCourses = (rep) => {
+    const areas = [
+      ...(rep.improvements || []).map((x) => x.area),
+      ...(rep.per_question || []).filter((x) => x.topic && x.score <= 6).map((x) => x.topic),
+    ].filter(Boolean)
+    const unique = [...new Set(areas.map((a) => String(a).trim()))].slice(0, 2)
+    try {
+      localStorage.setItem('ark_courses_seed', JSON.stringify({ role: role.trim(), areas: unique, source: 'interview', at: Date.now() }))
+    } catch { /* ignore */ }
+    window.location.hash = '#courses'
+  }
   const status = listening
     ? 'Listening to your microphone…'
     : speaking
@@ -328,7 +338,7 @@ const [co, setCo] = useState(seed.company || 'Google')
                           {rep.improvements.map((x) => (
                             <small key={x.area} style={{ display: 'block', marginTop: 6 }}><b>{x.area}.</b> {x.why} Practise: {x.practise}</small>
                           ))}
-                          <a className="pbtn" href="#courses" style={{ display: 'inline-block', marginTop: 8 }}>Find courses for these gaps</a>
+                          <button className="pbtn" onClick={() => goCourses(rep)} style={{ display: 'inline-block', marginTop: 8 }}>Find courses for these gaps</button>
                         </div>
                       )}
                       {rep.ai_generated === false && (

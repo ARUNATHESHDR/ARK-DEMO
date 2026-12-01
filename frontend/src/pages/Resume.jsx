@@ -116,7 +116,22 @@ export default function Resume() {
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
   }
-    const practiceInterview = () => {
+      const findCoursesForGaps = () => {
+    if (!tailoredData) return
+    const gaps = [
+      ...(tailoredData.skill_gaps || []),
+      ...(tailoredData.added_skills || []),
+    ].map((g) => String(g).trim()).filter(Boolean)
+    let areas = [...new Set(gaps)].slice(0, 2)
+    if (!areas.length) areas = [role.trim() || 'software engineering']
+    try {
+      localStorage.setItem('ark_courses_seed', JSON.stringify({ role: role.trim(), areas, source: 'resume', at: Date.now() }))
+    } catch (e) {
+      // storage blocked: the courses page will open with its default search
+    }
+    window.location.hash = '#courses'
+  }
+  const practiceInterview = () => {
     if (!tailoredData) return
     const seed = {
       role: role.trim(),
@@ -454,7 +469,7 @@ export default function Resume() {
               </div>
             )}
 
-            {done && (
+                        {done && (
               <div className="dl" style={{ marginTop: '16px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 <button
                   className="pbtn dark"
@@ -462,6 +477,9 @@ export default function Resume() {
                   style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                 >
                   <Mic size={14} /> Practice interview for this resume
+                </button>
+                <button className="pbtn" onClick={findCoursesForGaps} style={{ flexBasis: '100%' }}>
+                  Find courses for my skill gaps
                 </button>
                 <a href="#vault" className="pbtn ghost" style={{ flex: 1, textAlign: 'center' }}>
                   View in Vault

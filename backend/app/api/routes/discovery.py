@@ -60,51 +60,44 @@ Return ONLY a valid JSON array.
     return {"events": events}
 
 
+COURSE_PLATFORMS = [
+    ("Coursera", "coursera.org"),
+    ("Udemy", "udemy.com"),
+    ("freeCodeCamp", "freecodecamp.org"),
+]
+
+
 @router.post("/courses")
 async def find_courses(req: DiscoveryRequest):
-    query_str = f"best courses and certifications {req.aimed_role or req.query} Coursera Udemy freeCodeCamp"
-    raw_results = web_search(query_str, max_results=8)
-
-    prompt = f"""
-Given these real web search results for courses/certifications:
-{json.dumps(raw_results)}
-
-Format into a JSON array of course objects:
-[
-  {{
-    "id": "course-id",
-    "title": "Clear Course Title",
-    "platform": "Coursera | Udemy | freeCodeCamp | edX",
-    "url": "https://...",
-    "hours": 20,
-    "level": "Beginner | Intermediate | Advanced",
-    "q": "search term"
-  }}
-]
-Return ONLY a valid JSON array.
-"""
-    structured = run_agent(prompt=prompt, skills=["researcher"], use_code_mode=False)
-    try:
-        match = re.search(r"\[.*\]", structured, re.DOTALL)
-        if match:
-            return {"courses": json.loads(match.group(0))}
-    except Exception:
-        pass
-
-    courses = []
-    for idx, r in enumerate(raw_results):
-        if not r.get("title") or "error" in r:
-            continue
-        p = "Coursera" if "coursera" in r.get("url", "").lower() else ("freeCodeCamp" if "freecodecamp" in r.get("url", "").lower() else "Udemy")
-        courses.append({
-            "id": f"c_{idx}",
-            "title": r.get("title", "Course")[:50],
-            "platform": p,
-            "url": r.get("url", "#"),
-            "hours": 15 + (idx * 5),
-            "level": "Intermediate",
-            "q": req.query,
-        })
+    topic = (req.query or req.aimed_role or "software engineering").strip()[:100]
+    courses, seen = [], set()
+    for platform, domain in COURSE_PLATFORMS:
+        found = False
+        for q in (f"{topic} course site:{domain}", f"{topic} {platform} course"):
+            try:
+                results = web_search(q, max_results=5)
+            except Exception:
+                continue
+            for r in results or []:
+                url = (r.get("url") or "").strip()
+                title = (r.get("title") or "").strip()
+                if not url or not title or "error" in r:
+                    continue
+                if domain not in url.lower() or url in seen:
+                    continue  # only keep links that really belong to this platform
+                if "?query=" in url or "/search" in url:
+                    continue  # skip search-result pages, keep real course pages
+                seen.add(url)
+                courses.append({
+                    "id": f"{platform}-{len(courses)}",
+                    "title": title[:90],
+                    "platform": platform,
+                    "url": url,
+                    "q": topic,
+                })
+                found = True
+            if found:
+                break  # the first query worked, so skip the backup query
     return {"courses": courses}
 
 

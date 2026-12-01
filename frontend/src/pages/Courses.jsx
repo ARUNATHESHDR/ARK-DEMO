@@ -10,41 +10,87 @@ const PLATFORM_COLOR = {
   edX: '#e0a43a',
 }
 
+const SEED_KEY = 'ark_courses_seed'
+const SOURCE_LABEL = { resume: 'your resume skill gaps', interview: 'your mock interview' }
+
+// Skill gaps saved by the Resume page or the Mock Interview report (if the user came from there)
+const readSeed = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem(SEED_KEY) || 'null')
+    if (!s || typeof s !== 'object') return null
+    if (s.at && Date.now() - s.at > 6 * 60 * 60 * 1000) return null
+    const areas = Array.isArray(s.areas)
+      ? s.areas.map((a) => String(a).trim().slice(0, 80)).filter(Boolean).slice(0, 2)
+      : []
+    if (!areas.length) return null
+    return {
+      role: String(s.role || '').slice(0, 100),
+      areas,
+      source: SOURCE_LABEL[s.source] ? s.source : 'interview',
+    }
+  } catch { return null }
+}
+
+// "Big Data Processing (Spark/Hadoop)" -> "Big Data Processing" so the search works better
+const cleanTopic = (t) =>
+  String(t).replace(/\(.*?\)/g, ' ').replace(/&/g, ' and ').replace(/\s+/g, ' ').trim()
+
 export default function Courses() {
   const pond = useRef(null)
   usePond(pond)
 
-  const [role, setRole] = useState('Full Stack / Backend Engineer')
+  const seedRef = useRef(null)
+  if (seedRef.current === null) seedRef.current = readSeed() || false
+  const seed = seedRef.current || null
+  const started = useRef(false)
+
+  const [role, setRole] = useState(seed?.role || 'Full Stack / Backend Engineer')
   const [q, setQ] = useState('')
   const [f, setF] = useState('All')
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  const loadCourses = async (searchTerm = '', aimedRole = role) => {
+  const loadCourses = async (terms, aimedRole = role) => {
+    const list = (Array.isArray(terms) ? terms : [terms]).map((t) => String(t || '').trim()).filter(Boolean)
+    if (!list.length) return
     setLoading(true)
+    setError('')
+    setCourses([])
     try {
-      const res = await fetchCourses(searchTerm || 'System Design DSA Python React', aimedRole)
-      if (res.courses && Array.isArray(res.courses)) {
-        setCourses(res.courses)
+      const all = []
+      const seen = new Set()
+      for (const t of list) {
+        const res = await fetchCourses(cleanTopic(t), aimedRole)
+        for (const c of res.courses || []) {
+          if (c.url && !seen.has(c.url)) {
+            seen.add(c.url)
+            all.push({ ...c, forTopic: t })
+          }
+        }
+        setCourses([...all])
       }
+      if (!all.length) setError('No course links came back for this search. Try different keywords.')
     } catch (err) {
       console.error('Failed to load courses:', err)
+      setError('Could not reach the course search. Make sure the backend is running on port 8000.')
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadCourses()
+    if (started.current) return
+    started.current = true
+    try { localStorage.removeItem(SEED_KEY) } catch { /* ignore */ }
+    loadCourses(seed ? seed.areas : [role], seed?.role || role)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const filtered = useMemo(() => {
-    return courses.filter((c) => {
-      const matchP = f === 'All' || c.platform?.toLowerCase() === f.toLowerCase()
-      const matchQ = !q.trim() || c.title?.toLowerCase().includes(q.toLowerCase())
-      return matchP && matchQ
-    })
-  }, [courses, f, q])
+  const filtered = useMemo(
+    () => courses.filter((c) => f === 'All' || c.platform?.toLowerCase() === f.toLowerCase()),
+    [courses, f],
+  )
 
   return (
     <section className="pond pg" ref={pond}>
@@ -52,7 +98,7 @@ export default function Courses() {
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>COURSES & SKILLS</h1>
           <span className="mcp-badge">
-            <i /> Live Learning Agent · Coursera, Udemy, freeCodeCamp
+            <i /> Course search · Coursera, Udemy, freeCodeCamp
           </span>
         </header>
 
@@ -64,6 +110,11 @@ export default function Courses() {
               </b>
               <span className="chip soft">{role}</span>
             </header>
+            {seed && (
+              <small style={{ display: 'block', marginTop: 6, color: '#555' }}>
+                Courses for gaps from {SOURCE_LABEL[seed.source]}: {seed.areas.join(', ')}
+              </small>
+            )}
             <div style={{ marginTop: '10px', display: 'flex', gap: '8px' }}>
               <input
                 className="f-in"
@@ -74,7 +125,7 @@ export default function Courses() {
               />
               <button
                 className="pbtn dark"
-                onClick={() => loadCourses(q, role)}
+                onClick={() => loadCourses([q.trim() || role], role)}
                 disabled={loading}
               >
                 {loading ? <RefreshCw size={14} className="spin" /> : 'Find Tailored Courses'}
@@ -88,8 +139,8 @@ export default function Courses() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && loadCourses(q, role)}
-            placeholder="Search all courses by topic: System design, Docker, DSA, Go (Press Enter)..."
+            onKeyDown={(e) => e.key === 'Enter' && loadCourses([q.trim() || role], role)}
+            placeholder="Search courses by topic: System design, Docker, DSA, Go (Press Enter)..."
             aria-label="Search courses"
           />
           <div className="seg">
@@ -103,7 +154,7 @@ export default function Courses() {
 
         {loading && (
           <div className="ask empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <RefreshCw size={18} className="spin" /> Researcher Agent is finding verified courses and certifications...
+            <RefreshCw size={18} className="spin" /> Searching Coursera, Udemy and freeCodeCamp...
           </div>
         )}
 
@@ -114,7 +165,7 @@ export default function Courses() {
               <a
                 key={idx}
                 className="ask hk"
-                href={c.url || `https://www.google.com/search?q=${encodeURIComponent(c.title)}`}
+                href={c.url}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -125,19 +176,17 @@ export default function Courses() {
                   <ArrowUpRight size={16} color="#8b8b85" />
                 </div>
                 <h3>{c.title}</h3>
-                <div className="meta">
-                  {c.level || 'Intermediate'} · {c.hours || 20} hours
-                </div>
+                {c.forTopic && <div className="meta">Covers: {c.forTopic}</div>}
                 <div className="hk-foot" style={{ marginTop: '12px' }}>
                   <span className="left" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <BookOpen size={14} /> Recommended Skill Fill
+                    <BookOpen size={14} /> Open on {c.platform}
                   </span>
                 </div>
               </a>
             )
           })}
           {!loading && !filtered.length && (
-            <div className="ask empty">No courses found matching criteria. Try searching a different keyword.</div>
+            <div className="ask empty">{error || 'No courses to show. Try a different keyword or platform filter.'}</div>
           )}
         </div>
       </div>
