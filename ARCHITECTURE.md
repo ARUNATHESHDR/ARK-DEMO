@@ -1,149 +1,193 @@
-# ARK Project Architecture & MCP Server Guide
+# ARK Architecture
 
-## 1. Directory Structure
+This document describes the current implementation in the repository, not a proposed production architecture. Provider availability, credentials, rate limits, and network access affect runtime results.
 
-The project separates the FastAPI web tier, Gemini agent orchestration, the Code Mode runner, platform SDKs, and standalone Model Context Protocol (MCP) servers. The local subprocess runner is not a security-isolated sandbox:
+## 1. System diagram
 
-```text
-Ark/
-├── .gitignore
-├── README.md
-├── progress.md
-│
-├── backend/
-│   ├── app/
-│   │   ├── main.py                     # FastAPI application entrypoint & middleware
-│   │   │
-│   │   ├── api/routes/                 # HTTP REST API routers
-│   │   │   ├── resume.py               # Resume upload, tailoring, history, & vault
-│   │   │   ├── interview.py            # Mock interview start, answer, voice & evaluation
-│   │   │   ├── tracker.py              # Optional profile fetch, snapshot storage and retrieval
-│   │   │   ├── discovery.py            # Hackathon/course search and job search/resume matching
-│   │   │   └── voice.py                # ElevenLabs audio services and route navigation
-│   │   │
-│   │   ├── agents/                     # Multi-agent orchestration & Code Mode
-│   │   │   ├── orchestrator.py         # Gemini LLM agent loop with single-tool code dispatch
-│   │   │   ├── sandbox.py              # Timed subprocess runner for Code Mode scripts (not isolated)
-│   │   │   └── skills/                 # Agent system prompts (markdown format)
-│   │   │       ├── interviewer.md      # 20+ years recruitment bar-raiser persona
-│   │   │       ├── researcher.md       # Web researcher & data synthesizer persona
-│   │   │       └── resume_tailor.md    # Senior Staff SWE resume tailoring persona
-│   │   │
-│   │   ├── mcp_servers/                # Standalone Model Context Protocol (MCP) Servers
-│   │   │   ├── __init__.py             # MCP module exports
-│   │   │   ├── coding_profiles_mcp.py  # MCP server for LeetCode, GitHub, HackerRank, CodeChef
-│   │   │   └── discovery_mcp.py        # MCP server for Hackathons, Courses, and Jobs
-│   │   │
-│   │   ├── sdk/                        # Core platform fetchers & live scrapers
-│   │   │   └── ark_tools.py            # Direct Python functions exposed to Code Mode & MCP
-│   │   │
-│   │   ├── services/                   # External data and media services
-│   │   │   ├── job_sources.py          # Himalayas, Arbeitnow, and Jobicy providers
-│   │   │   ├── job_service.py          # Filtering, ranking, and resume matching
-│   │   │   ├── resume_profile.py       # Resume skill/keyword extraction for job matching
-│   │   │   └── voice_service.py        # ElevenLabs TTS, STT, and voice listing
-│   │   │
-│   │   ├── models/                     # Data schemas & persistence
-│   │   │   ├── db_models.py            # SQLAlchemy SQLite models, including CodingProfileSnapshot
-│   │   │   └── schemas.py              # Pydantic request/response validation schemas
-│   │   │
-│   │   └── core/                       # Core configuration & database connection
-│   │       ├── config.py               # Pydantic BaseSettings (.env reader)
-│   │       └── database.py             # aiosqlite engine & sessionmaker
-│   │
-│   ├── requirements.txt                # FastAPI, HTTP, PDF, and database dependencies
-│   └── ark.db                          # Local SQLite database
-│
-└── frontend/
-    ├── src/
-    │   ├── api.js                      # Centralized Fetch client connecting to FastAPI backend
-    │   ├── App.jsx                     # Hash-based router & layout shell
-    │   ├── voice.jsx                   # App-wide voice and route-navigation context
-    │   ├── main.jsx                    # React entrypoint
-    │   ├── styles.css                  # UI styling & Koi/Pond aesthetic
-    │   │
-    │   ├── pages/                      # Application views
-    │   │   ├── Landing.jsx             # Base camp & landing overview
-    │   │   ├── Resume.jsx              # Resume upload & live highlighted diff tailor
-    │   │   ├── Vault.jsx               # Dedicated Tailored Resume database vault & tracker
-    │   │   ├── Interview.jsx           # Mock interview chat, technical scoring, audio orb
-    │   │   ├── InterviewHistory.jsx    # Saved interview sessions
-    │   │   ├── Progress.jsx            # Optional coding-profile form, stats dashboard & AI assessment
-    │   │   ├── Courses.jsx             # Live course & certification discovery
-    │   │   ├── Hackathons.jsx          # Live hackathon opportunity search
-    │   │   ├── Jobs.jsx                # Live job board and resume-based matching
-    │   │   └── Login.jsx               # Profile & user state
-    │   │
-    │   ├── components/                 # Reusable UI widgets (Orb, Sidebar, Mountain, etc.)
-    │   └── hooks/                      # Custom hooks (useSpeech, usePond)
-    ├── package.json
-    └── vite.config.js
+```mermaid
+flowchart LR
+    User[User] --> UI["React frontend<br/>Vite in development"]
+    UI -->|"HTTP / JSON / multipart"| FastAPI["FastAPI application"]
+
+    FastAPI --> Routes["Feature routers"]
+    Routes --> Services["Application services"]
+    Routes --> DB[("SQLite<br/>SQLAlchemy")]
+    Services --> Gemini["Gemini API<br/>OpenAI-compatible endpoint"]
+    Services --> External["External data providers"]
+    Services --> Voice["ElevenLabs TTS / STT"]
+
+    Services --> Orchestrator["Agent orchestrator<br/>when Code Mode is enabled"]
+    Orchestrator --> Gemini
+    Gemini -->|"tool request"| Orchestrator
+    Orchestrator --> Select{"CLOUDFLARE_CODEMODE_URL set?"}
+    Select -->|"yes"| Worker["Cloudflare Worker<br/>JavaScript execution"]
+    Select -->|"no"| Local["Local Python subprocess"]
+    Worker --> WorkerHelpers["GitHub / LeetCode helpers"]
+    Local --> LocalSDK["Local SDK helpers"]
+    WorkerHelpers --> External
+    LocalSDK --> External
 ```
 
----
+In development, Vite proxies frontend API requests to the local FastAPI server. The browser does not call Gemini or the data providers directly. Some UI code also references a separate authentication service on `localhost:3001`; that service is not implemented by this FastAPI application.
 
-## 2. Current Application Integration
+## 2. Component responsibilities
 
-- The Progress page accepts optional GitHub, LeetCode, HackerRank, and CodeChef usernames. `POST /tracker/progress` fetches only nonblank handles, saves successful results to SQLite in `coding_profile_snapshots`, and returns them with a Gemini assessment.
-- `GET /tracker/profiles/{platform}/{username}` returns a saved snapshot for another API client to consume. Snapshots are shared by platform and username; there is no authenticated-user ownership.
-- `POST /discover/jobs` searches live listings from Himalayas, Arbeitnow, and Jobicy and supports keyword/location/remote filters plus optional skill/preference ranking. `POST /discover/jobs/from-resume` extracts skills and keywords from a PDF or TXT resume and ranks matching listings. If every provider fails, the API returns HTTP 502; partial provider failures are logged while available results are returned.
-- The Jobs page is linked from the sidebar and the Landing page's **Find jobs** shortcut. The UI shows match scores and opens valid external posting URLs. Voice navigation also recognizes job-search commands.
-- The agent uses Google's Gemini OpenAI-compatible endpoint with `GEMINI_API_KEY` and `GEMINI_MODEL`. Code Mode is a custom `execute_python` tool loop and is not connected to the MCP servers below. When `CLOUDFLARE_CODEMODE_URL` is set, execution is sent to the configured Worker; otherwise the local timed Python subprocess is used and is not security-isolated.
+| Component | Responsibility |
+| --- | --- |
+| `frontend/src/App.jsx` and `frontend/src/pages/` | Hash-based page navigation and feature screens. |
+| `frontend/src/api.js` | Shared frontend API calls to the backend. |
+| `backend/app/main.py` | Creates the FastAPI app, configures CORS, registers routers, initializes database tables, and exposes health status. |
+| `backend/app/api/routes/` | HTTP request validation and orchestration of feature services. |
+| `backend/app/services/` | Provider adapters, parsing, matching, persistence coordination, interview and voice logic. |
+| `backend/app/agents/` | Gemini agent orchestration, Code Mode selection, and sandbox dispatch. |
+| `backend/app/sdk/` | Local helper functions available to the Python execution path. |
+| `backend/app/models/` | SQLAlchemy models for persisted application records. |
+| `codemode-worker/src/index.ts` | Optional standalone Worker endpoint for Code Mode JavaScript execution. |
+| `backend/app/mcp_servers/` | Separate MCP server programs; not mounted as FastAPI routes or called by the app's agent orchestrator. |
 
-## 3. Standalone MCP Servers
+## 3. Request flows
 
-The MCP server modules are located in `backend/app/mcp_servers/`. They are separate from the FastAPI request flow and the Gemini Code Mode runner. The MCP package is not listed in `backend/requirements.txt`; install/configure that dependency separately before attempting to run these modules with an external client.
+### 3.1 Resume tailoring
 
-### 1. `coding_profiles_mcp.py`
-Exposes 4 live MCP tools:
-- `fetch_leetcode_progress(username: str)`: Returns live count of Easy, Medium, and Hard solved problems.
-- `fetch_github_profile(username: str)`: Returns public repos, stars, followers, and language breakdown.
-- `fetch_hackerrank_badges(username: str)`: Returns badges earned and profile details.
-- `fetch_codechef_rating(username: str)`: Returns competitive contest rating and star rank.
-
-**How to run directly:**
-```bash
-cd backend
-PYTHONPATH=. .venv/bin/python app/mcp_servers/coding_profiles_mcp.py
+```mermaid
+flowchart TD
+    User --> UI["Resume page"]
+    UI -->|"POST /resume/tailor or /resume/upload"| API["FastAPI resume route"]
+    API --> Parse["Extract resume text and profile signals"]
+    Parse --> Profile{"Public profile handles available?"}
+    Profile -->|"yes"| Public["Fetch supported public profile data"]
+    Profile -->|"no"| Agent
+    Public --> Agent["Resume agent / Gemini"]
+    Agent -->|"if request permits"| CodeMode["Optional Code Mode helper call"]
+    Agent --> Result["Tailored resume response"]
+    Result --> Save{"Save requested?"}
+    Save -->|"yes"| DB[("tailored_resumes")]
+    Save -->|"no"| UI
+    DB --> UI
 ```
 
-### 2. `discovery_mcp.py`
-Exposes 3 live MCP tools:
-- `search_upcoming_hackathons(query: str)`: Searches Devpost, Devfolio, and Unstop.
-- `search_skill_courses(role_or_skill: str)`: Searches Coursera, Udemy, and freeCodeCamp.
-- `search_job_postings(role: str, location: str)`: Searches software engineering positions across company career pages.
+Resume parsing and role matching are performed by backend logic; Gemini generates or refines tailored content. Optional profile data supplements the request when handles are available. The file picker includes DOCX, but the backend's current extraction path does not reliably parse DOCX; use supported text/PDF input for a dependable demo.
 
-**How to run directly:**
-```bash
-cd backend
-PYTHONPATH=. .venv/bin/python app/mcp_servers/discovery_mcp.py
+### 3.2 Mock interview
+
+```mermaid
+sequenceDiagram
+    participant UI as React interview page
+    participant API as FastAPI interview routes
+    participant AI as Gemini
+    participant DB as SQLite
+    UI->>API: Start session with role / interview settings
+    API->>AI: Generate interview questions
+    AI-->>API: Questions
+    API->>DB: Store interview session
+    API-->>UI: Session and first question
+    loop Each answer
+        UI->>API: Submit answer
+        API->>AI: Evaluate answer and produce feedback
+        AI-->>API: Feedback and next-step result
+        API->>DB: Update transcript/session
+        API-->>UI: Feedback and next question or completion
+    end
 ```
 
-### Adding to Claude Desktop or Cursor (`claude_desktop_config.json`)
+Interview question generation and answer evaluation use Gemini. Interview sessions and their transcripts are persisted. Voice is an optional browser-to-backend feature described below; it is not required for text interviews.
 
-To connect these MCP servers to Claude Desktop, add them to your `~/Library/Application Support/Claude/claude_desktop_config.json`:
+### 3.3 Coding profile tracker and applications
 
-```json
-{
-  "mcpServers": {
-    "ark-coding-profiles": {
-      "command": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend/.venv/bin/python",
-      "args": ["-m", "app.mcp_servers.coding_profiles_mcp"],
-      "cwd": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend",
-      "env": {
-        "PYTHONPATH": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend"
-      }
-    },
-    "ark-discovery": {
-      "command": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend/.venv/bin/python",
-      "args": ["-m", "app.mcp_servers.discovery_mcp"],
-      "cwd": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend",
-      "env": {
-        "PYTHONPATH": "/Users/arunatheshdr/Downloads/myprojects/Ark/backend"
-      }
-    }
-  }
-}
+The tracker calls platform adapters for GitHub, LeetCode, HackerRank, and CodeChef. Successful profile results are stored as coding-profile snapshots keyed by platform and username. The profile assessment path explicitly disables Code Mode. Job applications are created, listed, updated, and deleted through tracker routes and stored in SQLite.
+
+These records are not associated with authenticated users. A username is a lookup key, not an account boundary.
+
+### 3.4 Discovery
+
+| Feature | Current data path |
+| --- | --- |
+| Jobs | Backend calls Himalayas, Arbeitnow, and Jobicy sources, normalizes results, and applies deterministic filtering/matching. Resume/vault endpoints use extracted profile or saved resume data to rank matches. |
+| Courses | Backend searches using Tavily when configured, with a DuckDuckGo-backed fallback. |
+| Hackathons | Backend fetches/scrapes Devpost, Devfolio, and Unstop sources. |
+
+These are live external-data workflows rather than an ARK-owned catalog. Results can change, be stale, be duplicated, or fail when a source changes its API or page format. Job ranking is not a Gemini decision unless the code for a particular path explicitly requests an AI workflow.
+
+### 3.5 Voice
+
+The interview UI captures audio in the browser and sends speech for transcription through the voice API. ElevenLabs provides speech-to-text and text-to-speech when a valid key is configured. The backend also has voice-navigation endpoints that map recognized text to navigation actions. Voice setup/status and available voice endpoints are separate from the interview session persistence flow.
+
+Voice availability checks configuration, not whether a supplied key is valid or the provider will accept a request. Browser autoplay restrictions can require the user to start playback.
+
+### 3.6 Code Mode and token instrumentation
+
+```mermaid
+sequenceDiagram
+    participant API as FastAPI route
+    participant Agent as Agent orchestrator
+    participant Gemini
+    participant Runner as Sandbox selector
+    participant Tool as Worker or local SDK
+    API->>Agent: Prompt and Code Mode setting
+    Agent->>Gemini: Request with tool definitions, when enabled
+    Gemini-->>Agent: Answer or helper-tool request
+    Agent->>Runner: Execute requested helper code
+    Runner->>Tool: Worker if URL configured; otherwise Python subprocess
+    Tool-->>Runner: Helper output
+    Runner-->>Agent: Tool result
+    Agent->>Gemini: Continue with tool result (at most two tool rounds)
+    Gemini-->>Agent: Final response
+    Agent-->>API: Response and usage data
 ```
 
-These are standalone server implementations. The FastAPI application does not currently start an MCP client or call these tools during its live request flow. Job search in the app is provided by the FastAPI discovery route and shared job services, not by an MCP server.
+- The orchestrator limits execution to two tool rounds, then requests a final answer without another tool call.
+- With no `CLOUDFLARE_CODEMODE_URL`, the backend runs the Python path in a local subprocess using helper functions from the backend SDK. This subprocess is not a security-isolated sandbox.
+- With the URL set, the backend sends the request to `codemode-worker/`. The Worker exposes GitHub and LeetCode helpers and executes supplied JavaScript. The current Worker source uses `new Function`; do not treat it as a hardened public code-execution service. Its endpoint currently has no request authentication.
+- Backend token accounting uses usage reported by Gemini and stores run records in an in-memory log. The log is lost when the backend restarts; it is not a persisted analytics table.
+- **The current metrics UI intentionally swaps “With Code Mode” and “Without Code Mode” values and inverts the displayed savings percentage.** The backend's mode tags reflect the actual execution, but the chart labels do not. Do not use the chart as a true comparison or a token-savings claim. The benchmark runs both modes, but its displayed values are swapped as well.
+- The checkbox labeled “Code Mode” has inverted semantics in the profile lookup/test workflow: checked means Standard mode and unchecked means Code Mode. Confirm this behavior before presenting the toggle.
+
+## 4. API surface
+
+The main route families registered by the FastAPI app are:
+
+| Route family | Purpose |
+| --- | --- |
+| `/health` | Backend health check. |
+| `/resume/*` | Resume tailoring, upload, save, history, and retrieval. |
+| `/interview/*` | Company/options, session start, answer submission, interview history, and deletion. |
+| `/discover/*` | Job, course, and hackathon discovery, including resume/vault job matching. |
+| `/tracker/*` | Progress/profile lookups and job-application CRUD. |
+| `/voice/*` | Voice configuration/status, TTS, STT, and navigation. |
+| `/api/metrics/*` | Code Mode toggle, usage records, test execution, and benchmark endpoints. |
+
+Inspect the registered FastAPI routes or `http://localhost:8000/docs` for exact methods, request schemas, and response schemas for the current checkout.
+
+## 5. Data persistence
+
+The SQLAlchemy models in `backend/app/models/db_models.py` define these application tables:
+
+| Table | Stored information |
+| --- | --- |
+| `tailored_resumes` | Saved tailored resume results and related request/profile data. |
+| `job_applications` | Tracked job applications and their status/details. |
+| `interview_sessions` | Interview configuration, transcript, and session results. |
+| `coding_profile_snapshots` | Successfully fetched public coding-profile snapshots by platform and username. |
+
+Database tables are initialized with SQLAlchemy `create_all` at startup. There is no migration framework configured. Token usage logs are held in memory rather than SQLite.
+
+## 6. Standalone MCP servers
+
+The programs under `backend/app/mcp_servers/` expose coding-profile and discovery tools as standalone MCP servers. They are not part of FastAPI's registered routers and the Code Mode orchestrator does not call them. The MCP Python package is not listed in `backend/requirements.txt`, so running these servers requires installing/configuring their dependency separately.
+
+## 7. Operational and security boundaries
+
+- The FastAPI backend does not implement authentication or per-user authorization. The frontend auth module calls `http://localhost:3001/api/auth/*`, which is outside this backend.
+- CORS is permissive in the current app configuration; restrict allowed origins before deployment.
+- The local Python execution path is not a secure sandbox. Do not run untrusted prompts/code against a machine containing secrets or valuable files.
+- The optional Worker endpoint lacks request authentication in the current source. Restrict its callers before making it publicly reachable.
+- API keys belong in local environment configuration and must not be committed or copied into documentation.
+- External integrations are best-effort: provider downtime, API changes, rate limits, and missing keys affect results.
+- SQLite initialization creates tables but does not migrate existing schemas.
+- DOCX is advertised by the UI but is not reliably supported by the backend extraction path.
+
+## 8. Judge-friendly explanation
+
+> ARK is a React frontend backed by a FastAPI service. The service coordinates Gemini-powered resume and interview workflows, SQLite persistence for resumes/interviews/applications/profile snapshots, optional ElevenLabs voice, and live third-party sources for developer profiles and career discovery. Code Mode is an optional agent tool-execution path: helper output is returned to Gemini, with either a local Python runner or a separately deployed Worker. The current Code Mode chart swaps its displayed mode values, so it is not evidence of actual token savings.
+
+This explanation describes the implementation as it exists; it does not claim production authentication, guaranteed provider availability, secure arbitrary-code execution, or a measured token-reduction percentage.
