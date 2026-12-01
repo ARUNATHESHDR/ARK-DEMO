@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 from urllib.parse import urlparse
 
@@ -10,6 +11,8 @@ from app.services.resume_profile import (
     _match_catalog,
     extract_skill_evidence,
 )
+
+logger = logging.getLogger(__name__)
 
 SOURCE_HOMEPAGES = {
     "himalayas.app",
@@ -65,10 +68,17 @@ async def get_all_jobs():
         return_exceptions=True,
     )
 
+    failures = [res for res in results if isinstance(res, Exception)]
+    if failures and len(failures) < len(results):
+        logger.warning("Some job providers failed: %s", failures)
+
     jobs = []
     for res in results:
         if isinstance(res, list):
             jobs.extend(res)
+
+    if not jobs and failures:
+        raise RuntimeError("All external job sources failed.") from failures[0]
 
     unique = {}
     for job in jobs:

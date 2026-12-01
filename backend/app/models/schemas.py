@@ -1,12 +1,15 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---- Tracker / Progress ----
+CodingPlatform = Literal["github", "leetcode", "hackerrank", "codechef"]
+
+
 class TrackerRequest(BaseModel):
-    github_username: Optional[str] = "torvalds"
-    leetcode_username: Optional[str] = "neal_wu"
+    github_username: Optional[str] = None
+    leetcode_username: Optional[str] = None
     codechef_username: Optional[str] = None
     hackerrank_username: Optional[str] = None
 
@@ -17,6 +20,13 @@ class TrackerResponse(BaseModel):
     codechef: Optional[Dict[str, Any]] = None
     hackerrank: Optional[Dict[str, Any]] = None
     ai_analysis: str
+
+
+class CodingProfileSnapshotResponse(BaseModel):
+    platform: CodingPlatform
+    username: str
+    stats: Dict[str, Any]
+    fetched_at: datetime
 
 
 # ---- Resume ----
@@ -73,6 +83,8 @@ class InterviewStartResponse(BaseModel):
     total_questions: int
     interviewer_message: str
     audio_base64: Optional[str] = None
+    degraded: bool = False
+    notice: Optional[str] = None
 
 
 class InterviewAnswerRequest(BaseModel):
@@ -90,6 +102,8 @@ class InterviewAnswerResponse(BaseModel):
     next_question: Optional[str] = None
     final_report: Optional[Dict[str, Any]] = None
     audio_base64: Optional[str] = None
+    degraded: bool = False
+    notice: Optional[str] = None
 
 
 # ---- Discovery ----
@@ -101,10 +115,12 @@ class DiscoveryRequest(BaseModel):
 # ---- Job Search ----
 class JobSearchRequest(BaseModel):
     keyword: str = ""
+    query: Optional[str] = None
+    aimed_role: Optional[str] = None
     location: str = ""
     remote_only: bool = False
-    skills: List[str] = []
-    preferences: List[str] = []
+    skills: List[str] = Field(default_factory=list)
+    preferences: List[str] = Field(default_factory=list)
     limit: int = 20
 
 
@@ -170,3 +186,33 @@ class JobApplicationUpdate(BaseModel):
             return ""
         date.fromisoformat(cleaned)
         return cleaned
+
+
+# ---- Voice (ElevenLabs TTS / STT / Navigation) ----
+class TTSRequest(BaseModel):
+    text: str
+    voice_id: Optional[str] = None
+    model_id: Optional[str] = None
+    format: str = "mp3"
+
+
+class STTResponse(BaseModel):
+    text: str
+    language_code: Optional[str] = None
+    model_id: str
+    provider: str = "elevenlabs"
+
+
+class VoiceNavigateRequest(BaseModel):
+    text: str
+    with_voice: bool = True
+
+
+class VoiceNavigateResponse(BaseModel):
+    transcript: str
+    route: str
+    label: str
+    reply: str
+    params: Dict[str, Any] = {}
+    audio_base64: Optional[str] = None
+    provider: str = "elevenlabs"

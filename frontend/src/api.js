@@ -1,5 +1,15 @@
 const API_BASE = 'http://localhost:8000';
 
+function parseApiError(status, errText, prefix = 'API Error') {
+  try {
+    const parsed = JSON.parse(errText);
+    if (typeof parsed?.detail === 'string') return new Error(`${prefix} ${status}: ${parsed.detail}`);
+  } catch {
+    // Keep the raw response for non-JSON failures.
+  }
+  return new Error(`${prefix} ${status}: ${errText}`);
+}
+
 export async function apiRequest(endpoint, method = 'GET', body = null) {
   const options = {
     method,
@@ -21,6 +31,9 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
 // ---- Tracker ----
 export const fetchTrackerProgress = (handles) =>
   apiRequest('/tracker/progress', 'POST', handles);
+
+export const fetchStoredProfileStats = (platform, username) =>
+  apiRequest(`/tracker/profiles/${encodeURIComponent(platform)}/${encodeURIComponent(username)}`);
 
 async function parseErrorDetail(response, fallbackMessage) {
   let message = `${fallbackMessage} (${response.status})`;
@@ -119,6 +132,15 @@ export const startInterview = (payload) =>
 export const answerInterview = (payload) =>
   apiRequest('/interview/answer', 'POST', payload);
 
+export const fetchInterviewHistory = () =>
+  apiRequest('/interview/history', 'GET');
+
+export const fetchInterviewDetail = (id) =>
+  apiRequest(`/interview/history/${id}`, 'GET');
+
+export const deleteInterview = (id) =>
+  apiRequest(`/interview/history/${id}`, 'DELETE');
+
 // ---- Discovery ----
 export const fetchHackathons = (query) =>
   apiRequest('/discover/hackathons', 'POST', { query });
@@ -126,8 +148,10 @@ export const fetchHackathons = (query) =>
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
 
-export const fetchJobs = (payload) =>
-  apiRequest('/discover/jobs', 'POST', payload);
+export const fetchJobs = (queryOrPayload, aimed_role) =>
+  apiRequest('/discover/jobs', 'POST', queryOrPayload && typeof queryOrPayload === 'object'
+    ? queryOrPayload
+    : { query: queryOrPayload, aimed_role });
 
 export const discoverJobsFromResume = async (formData) => {
   const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
@@ -167,3 +191,39 @@ export const discoverJobsFromVault = async (payload) => {
   }
   return response.json();
 };
+
+// ---- Voice (ElevenLabs TTS, STT & Navigation) ----
+export const fetchVoiceStatus = () => apiRequest('/voice/status', 'GET');
+export const fetchVoices = () => apiRequest('/voice/voices', 'GET');
+
+export async function synthesizeSpeech(text, { voiceId = null, modelId = null, signal = null } = {}) {
+  const response = await fetch(`${API_BASE}/voice/tts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, voice_id: voiceId, model_id: modelId, format: 'mp3' }),
+    signal,
+  });
+  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice TTS Error');
+  return response.blob();
+}
+
+export async function transcribeAudio(audioBlob, filename = 'recording.webm', languageCode = null) {
+  const form = new FormData();
+  form.append('file', audioBlob, filename);
+  if (languageCode) form.append('language_code', languageCode);
+  const response = await fetch(`${API_BASE}/voice/stt`, { method: 'POST', body: form });
+  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice STT Error');
+  return response.json();
+}
+
+export const voiceNavigateText = (text, withVoice = true) =>
+  apiRequest('/voice/navigate', 'POST', { text, with_voice: withVoice });
+
+export async function voiceNavigateAudio(audioBlob, filename = 'nav.webm', withVoice = true) {
+  const form = new FormData();
+  form.append('file', audioBlob, filename);
+  form.append('with_voice', String(withVoice));
+  const response = await fetch(`${API_BASE}/voice/navigate/audio`, { method: 'POST', body: form });
+  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice Navigation Error');
+  return response.json();
+}

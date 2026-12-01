@@ -66,72 +66,54 @@ Return ONLY a valid JSON array.
 
 @router.post("/courses")
 async def find_courses(req: DiscoveryRequest):
-    query_str = f"best courses and certifications {req.aimed_role or req.query} Coursera Udemy freeCodeCamp"
-    raw_results = web_search(query_str, max_results=8)
-
-    prompt = f"""
-Given these real web search results for courses/certifications:
-{json.dumps(raw_results)}
-
-Format into a JSON array of course objects:
-[
-  {{
-    "id": "course-id",
-    "title": "Clear Course Title",
-    "platform": "Coursera | Udemy | freeCodeCamp | edX",
-    "url": "https://...",
-    "hours": 20,
-    "level": "Beginner | Intermediate | Advanced",
-    "q": "search term"
-  }}
-]
-Return ONLY a valid JSON array.
-"""
-    structured = run_agent(prompt=prompt, skills=["researcher"], use_code_mode=False)
-    try:
-        match = re.search(r"\[.*\]", structured, re.DOTALL)
-        if match:
-            return {"courses": json.loads(match.group(0))}
-    except Exception:
-        pass
-
-    courses = []
-    for idx, r in enumerate(raw_results):
-        if not r.get("title") or "error" in r:
-            continue
-        p = "Coursera" if "coursera" in r.get("url", "").lower() else ("freeCodeCamp" if "freecodecamp" in r.get("url", "").lower() else "Udemy")
-        courses.append({
-            "id": f"c_{idx}",
-            "title": r.get("title", "Course")[:50],
-            "platform": p,
-            "url": r.get("url", "#"),
-            "hours": 15 + (idx * 5),
-            "level": "Intermediate",
-            "q": req.query,
-        })
+    topic = (req.query or req.aimed_role or "software engineering").strip()[:100]
+    platforms = [("Coursera", "coursera.org"), ("Udemy", "udemy.com"), ("freeCodeCamp", "freecodecamp.org")]
+    courses, seen = [], set()
+    for platform, domain in platforms:
+        found = False
+        for query in (f"{topic} course site:{domain}", f"{topic} {platform} course"):
+            try:
+                results = web_search(query, max_results=5)
+            except Exception:
+                continue
+            for result in results or []:
+                url = (result.get("url") or "").strip()
+                title = (result.get("title") or "").strip()
+                if not url or not title or "error" in result or domain not in url.lower() or url in seen:
+                    continue
+                if "?query=" in url or "/search" in url:
+                    continue
+                seen.add(url)
+                courses.append({"id": f"{platform}-{len(courses)}", "title": title[:90], "platform": platform, "url": url, "q": topic})
+                found = True
+            if found:
+                break
     return {"courses": courses}
 
 
 @router.post("/jobs")
 async def find_jobs(req: JobSearchRequest):
-    jobs = await search_jobs(
-        keyword=req.keyword,
-        location=req.location,
-        remote_only=req.remote_only,
-        limit=100,
-        skills=req.skills,
-    )
-
-    if req.skills and req.preferences:
-        jobs = await rank_jobs(
+    keyword = req.keyword.strip() or (req.aimed_role or req.query or "").strip()
+    try:
+        jobs = await search_jobs(
+            keyword=keyword,
+            location=req.location,
+            remote_only=req.remote_only,
+            limit=100,
             skills=req.skills,
-            preferences=req.preferences,
-            keyword=req.keyword,
-            limit=req.limit,
-            jobs=jobs,
         )
-    else:
-        jobs = jobs[:max(1, min(req.limit, 100))]
+        if req.skills:
+            jobs = await rank_jobs(
+                skills=req.skills,
+                preferences=req.preferences,
+                keyword=keyword,
+                limit=req.limit,
+                jobs=jobs,
+            )
+        else:
+            jobs = jobs[:max(1, min(req.limit, 100))]
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail="All job listing providers are unavailable.") from exc
 
     return {"jobs": jobs, "total": len(jobs)}
 
