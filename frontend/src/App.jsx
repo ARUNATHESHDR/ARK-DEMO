@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AuthProvider } from './auth.jsx'
+import { VoiceProvider } from './voice.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import Landing from './pages/Landing.jsx'
 import Resume from './pages/Resume.jsx'
@@ -10,6 +11,7 @@ import Progress from './pages/Progress.jsx'
 import Courses from './pages/Courses.jsx'
 import Login from './pages/Login.jsx'
 import Hackathons from './pages/Hackathons.jsx'
+import Jobs from './pages/Jobs.jsx'
 
 export const ROUTES = {
   home: Landing,
@@ -20,20 +22,32 @@ export const ROUTES = {
   progress: Progress,
   courses: Courses,
   hackathons: Hackathons,
+  jobs: Jobs,
   login: Login,
 }
 const read = () => (location.hash.slice(1) in ROUTES ? location.hash.slice(1) : 'home')
 
 export default function App() {
   const [page, setPage] = useState(read)
-  useEffect(() => { const f = () => setPage(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  useEffect(() => {
+    const f = () => setPage(read())
+    addEventListener('hashchange', f)
+    return () => removeEventListener('hashchange', f)
+  }, [])
   const Page = ROUTES[page]
+  const go = (p) => {
+    location.hash = p
+  }
   return (
     <AuthProvider>
-      <div className="shell">
-        <Sidebar page={page} />
-        <main className="stage" key={page}><Page go={(p) => (location.hash = p)} /></main>
-      </div>
+      <VoiceProvider onNavigate={go}>
+        <div className="shell">
+          <Sidebar page={page} />
+          <main className="stage" key={page}>
+            <Page go={go} />
+          </main>
+        </div>
+      </VoiceProvider>
     </AuthProvider>
   )
 }

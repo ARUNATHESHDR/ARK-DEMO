@@ -19,6 +19,29 @@ from app.models.schemas import (
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
 
+def extract_text_from_upload(filename: str, contents: bytes, pdf_only: bool = False) -> str:
+    lower_name = (filename or "").lower()
+
+    if lower_name.endswith(".pdf"):
+        try:
+            reader = PdfReader(io.BytesIO(contents))
+            extracted_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {exc}") from exc
+    elif pdf_only and not lower_name.endswith(".txt"):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Please upload a PDF or TXT resume.",
+        )
+    else:
+        extracted_text = contents.decode("utf-8", errors="ignore")
+
+    if not extracted_text.strip():
+        raise HTTPException(status_code=400, detail="The uploaded file contained no readable text.")
+
+    return extracted_text
+
+
 def parse_and_tailor(aimed_role: str, target_company: str, resume_text: str, github_username: str = "", leetcode_username: str = ""):
     prompt = f"""
 You are an elite Senior Staff SWE (20+ years experience).
@@ -139,20 +162,7 @@ async def upload_resume_file(
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
-    extracted_text = ""
-
-    if file.filename.endswith(".pdf"):
-        try:
-            reader = PdfReader(io.BytesIO(contents))
-            for page in reader.pages:
-                extracted_text += (page.extract_text() or "") + "\n"
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {str(e)}")
-    else:
-        extracted_text = contents.decode("utf-8", errors="ignore")
-
-    if not extracted_text.strip():
-        raise HTTPException(status_code=400, detail="The uploaded file contained no readable text.")
+    extracted_text = extract_text_from_upload(file.filename or "", contents)
 
     # Auto-extract GitHub handle from resume if not explicitly passed
     if not github_username:

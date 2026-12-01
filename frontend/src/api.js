@@ -1,5 +1,17 @@
 const API_BASE = 'http://localhost:8000';
 
+function parseApiError(status, errText, prefix = 'API Error') {
+  try {
+    const parsed = JSON.parse(errText);
+    if (typeof parsed?.detail === 'string') {
+      return new Error(`${prefix} ${status}: ${parsed.detail}`);
+    }
+  } catch {
+    // ignore non-JSON body
+  }
+  return new Error(`${prefix} ${status}: ${errText}`);
+}
+
 export async function apiRequest(endpoint, method = 'GET', body = null) {
   const options = {
     method,
@@ -13,7 +25,7 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
   const response = await fetch(`${API_BASE}${endpoint}`, options);
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`API Error ${response.status}: ${errText}`);
+    throw parseApiError(response.status, errText);
   }
   return response.json();
 }
@@ -21,6 +33,9 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
 // ---- Tracker ----
 export const fetchTrackerProgress = (handles) =>
   apiRequest('/tracker/progress', 'POST', handles);
+
+export const fetchStoredProfileStats = (platform, username) =>
+  apiRequest(`/tracker/profiles/${encodeURIComponent(platform)}/${encodeURIComponent(username)}`);
 
 // ---- Resume ----
 export const tailorResume = (payload) =>
@@ -33,7 +48,7 @@ export const uploadAndTailorResume = async (formData) => {
   });
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`Upload Error ${response.status}: ${errText}`);
+    throw parseApiError(response.status, errText, 'Upload Error');
   }
   return response.json();
 };
@@ -73,5 +88,84 @@ export const fetchHackathons = (query) =>
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
 
-export const fetchJobs = (query, aimed_role) =>
-  apiRequest('/discover/jobs', 'POST', { query, aimed_role });
+export const fetchJobs = (queryOrPayload, aimed_role) =>
+  apiRequest(
+    '/discover/jobs',
+    'POST',
+    queryOrPayload && typeof queryOrPayload === 'object'
+      ? queryOrPayload
+      : { query: queryOrPayload, aimed_role },
+  );
+
+export async function discoverJobsFromResume(formData) {
+  const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Resume job discovery failed');
+  }
+  return response.json();
+}
+
+// ---- Voice (ElevenLabs TTS, STT & Navigation) ----
+export const fetchVoiceStatus = () =>
+  apiRequest('/voice/status', 'GET');
+
+export const fetchVoices = () =>
+  apiRequest('/voice/voices', 'GET');
+
+export async function synthesizeSpeech(text, { voiceId = null, modelId = null, signal = null } = {}) {
+  const response = await fetch(`${API_BASE}/voice/tts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text,
+      voice_id: voiceId,
+      model_id: modelId,
+      format: 'mp3',
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Voice TTS Error');
+  }
+  return response.blob();
+}
+
+export async function transcribeAudio(audioBlob, filename = 'recording.webm', languageCode = null) {
+  const form = new FormData();
+  form.append('file', audioBlob, filename);
+  if (languageCode) {
+    form.append('language_code', languageCode);
+  }
+  const response = await fetch(`${API_BASE}/voice/stt`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Voice STT Error');
+  }
+  return response.json();
+}
+
+export const voiceNavigateText = (text, withVoice = true) =>
+  apiRequest('/voice/navigate', 'POST', { text, with_voice: withVoice });
+
+export async function voiceNavigateAudio(audioBlob, filename = 'nav.webm', withVoice = true) {
+  const form = new FormData();
+  form.append('file', audioBlob, filename);
+  form.append('with_voice', String(withVoice));
+  const response = await fetch(`${API_BASE}/voice/navigate/audio`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Voice Navigation Error');
+  }
+  return response.json();
+}

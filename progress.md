@@ -1,68 +1,87 @@
 # ARK Project Progress & Honest Architecture Audit
 
-Generated: November 29, 2026
+Historical audit generated: November 29, 2026
 
-This document provides a completely honest, no-fluff audit of the ARK codebase: how to run it, what is 100% real and working, what is simulated/heuristic (faked or simplified), and what remains to be built for a production system.
+Current implementation updated: December 1, 2026
+
+This document combines a historical audit of the ARK codebase with the dated implementation update below. It distinguishes observed behavior from implemented-but-untested features and production gaps.
+
+## Implementation update — December 1, 2026
+
+This update supersedes the older Progress Tracker and Code Mode statements below where they conflict. The older audit remains a historical snapshot.
+
+- The Progress page now accepts optional GitHub, LeetCode, HackerRank, and CodeChef usernames and fetches only after the user clicks **Proceed**.
+- `POST /tracker/progress` trims and skips blank handles, calls the existing SDK adapters directly, and upserts successful results into SQLite table `coding_profile_snapshots`, keyed by platform and username. Provider error results are returned but not stored.
+- `GET /tracker/profiles/{platform}/{username}` retrieves a saved snapshot. The endpoint is available to other API clients, but no account ownership/authentication exists; snapshots are shared by platform and username.
+- The tracker AI assessment has `use_code_mode=False`. Code Mode is a custom Groq `execute_python` subprocess tool, not MCP integration; resume tailoring is the route that enables it. The subprocess is not security-isolated, and token savings are not established.
+- Verification performed for this update: frontend production build passed. An in-memory SQLite API test with mocked provider functions passed for blank handles, trimming, all four platform snapshots, retrieval, upsert, and provider-error handling. This did not verify live external provider calls or Groq.
+
+## Current implementation update — December 1, 2026
+
+- Job discovery now fetches listings from Himalayas, Arbeitnow, and Jobicy. `POST /discover/jobs` supports keyword, location, remote-only, and optional skills/preferences ranking; `POST /discover/jobs/from-resume` extracts profile keywords from PDF/TXT uploads and ranks matching listings.
+- The frontend job board is implemented in `frontend/src/pages/Jobs.jsx`, linked from the sidebar and the Landing page's visible **Find jobs** shortcut. Voice navigation recognizes job-search commands.
+- Provider behavior is explicit: partial provider failures are logged while available results are returned; if all providers fail, the API responds with HTTP 502. Listing freshness and external-provider availability were not validated by these checks.
+- Voice input/output uses `MediaRecorder` with `/voice/stt` and `/voice/tts`; ElevenLabs credentials are required, and successful live ElevenLabs use was not verified here.
+- Verification for this update: frontend production build passed; browser smoke test confirmed the home shortcut opens `/#jobs`; backend syntax/OpenAPI checks and mocked job matching/provider-outage checks passed. No live job-provider calls were made.
 
 ---
 
 ## 1. How to Run the Project
 
-You need two terminal windows (one for the backend and one for the frontend).
+From the repository root, the launch script is the simplest option:
 
-### Terminal 1: Backend (FastAPI + Agent)
 ```bash
-cd /Users/arunatheshdr/Downloads/myprojects/Ark/backend
+./start.sh
+```
+On Windows, run `start.bat`. The scripts prepare dependencies, create `backend/.env` from `.env.example` if needed, and start both services. Add API keys in `backend/.env` before using Groq or ElevenLabs features.
 
-# Activate the existing virtual environment
+For manual startup, use two terminals from the repository root:
+
+### Backend (FastAPI)
+```bash
+cd backend
+python3 -m venv .venv  # omit if the environment already exists
 source .venv/bin/activate
-
-# Make sure your .env has your GROQ_API_KEY set
-# (Optionally ELEVENLABS_API_KEY, GITHUB_TOKEN, TAVILY_API_KEY)
-
-# Start the FastAPI server
+pip install -r requirements.txt
+cp .env.example .env  # then add the required API keys
 uvicorn app.main:app --reload --port 8000
 ```
-Backend will be live at: `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
 
-### Terminal 2: Frontend (React + Vite)
+### Frontend (React + Vite)
 ```bash
-cd /Users/arunatheshdr/Downloads/myprojects/Ark/frontend
-
-# Install dependencies if not already done
-npm install
-
-# Start the Vite development server
+cd frontend
 npm run dev
 ```
-Frontend will be live at: `http://localhost:5173`.
+
+The frontend is at `http://localhost:5173`; backend API docs are at `http://localhost:8000/docs`.
 
 ---
 
 ## 2. Completely Honest Audit: What is 100% Real vs. What is Faked / Simplified
 
 ### Feature 1: Progress Tracker (GitHub, LeetCode, CodeChef, HackerRank)
-* **Status**: **REAL DATA with minor limitations**
+* **Status**: **Profile fetch and persistence implemented; live-provider behavior still requires verification**
 * **What is Real**:
-  * **GitHub**: 100% real. Calls `https://api.github.com/users/{username}` and fetches public repos, follower count, repository stars, and language.
-  * **LeetCode**: 100% real. Directly calls LeetCode's public GraphQL endpoint (`https://leetcode.com/graphql`) and accurately counts solved problems (Easy, Medium, Hard).
-  * **HackerRank**: Real public endpoint lookup (`/rest/contests/master/hackers/{user}/profile` and badges).
-  * **AI Analysis**: Groq LLM actually reads those live stats and writes a tailored evaluation.
+  * User-entered handles are optional; blank values are skipped and submitted values are trimmed.
+  * Successful adapter results are upserted into `coding_profile_snapshots` and can be retrieved by platform and username.
+  * The frontend presents the returned profile data and the AI assessment.
 * **What is Faked / Simplified**:
   * **CodeChef**: Done via HTML scraping. CodeChef frequently changes CSS classes, which can fail or get rate-limited.
   * **Historical Weekly Solves chart**: In the UI, the weekly solves chart is currently rendered from a static distribution rather than historic daily submission scraping (LeetCode does not provide an easy historical submission calendar through basic public GraphQL without cookies/session tokens).
+  * Snapshots are shared by platform and username, not scoped to an authenticated ARK account.
+  * Recent persistence tests used mocked provider functions; they did not verify live external calls or data freshness.
 
 ---
 
-### Feature 2: Cloudflare "Code Mode" Agent
-* **Status**: **REAL & WORKING**
+### Feature 2: Code Mode Agent (custom Groq runner; not Cloudflare MCP Code Mode)
+* **Status**: **Code execution observed; route reliability and isolation are limited**
 * **What is Real**:
   * The Groq model is given a single execution tool `execute_python`.
   * The LLM writes Python scripts that import `app.sdk.ark_tools` directly.
   * `backend/app/agents/sandbox.py` runs this script in a subprocess with `PYTHONPATH` set, executes it, captures stdout, and passes only the summary back to the model.
-  * We verified this in testing: when asked to fetch LeetCode user `neal_wu`, it wrote Python code, queried GraphQL, parsed `253 solved`, and returned the distilled sentence.
+  * A prior standalone test observed generated Python call the LeetCode SDK helper and return a solved count.
 * **What is Simplified / Caution**:
-  * The sandbox currently uses a Python `subprocess.run` with a timeout. This is fine for development, but for true untrusted public users, it is not an isolated WebAssembly (Wasm) or Docker jail. Malicious Python code could touch system files if exposed to public inputs.
+  * The runner uses `subprocess.run` with a timeout, but it is not an isolated WebAssembly (Wasm) or Docker jail. Model-generated Python has filesystem and network access; do not expose it to untrusted public inputs as a secure sandbox.
 
 ---
 
@@ -70,7 +89,7 @@ Frontend will be live at: `http://localhost:5173`.
 * **Status**: **REAL AI ENGINE, SIMPLIFIED FILE PARSING**
 * **What is Real**:
   * You can paste any text resume, specify an aimed role and company, and click "Tailor Resume".
-  * The Groq agent parses the resume, uses Code Mode if GitHub/LeetCode usernames are supplied, and returns structured JSON (summary improvements, bullet points with numbers, skill gaps).
+  * The Groq agent parses the resume and the route enables Code Mode; generated output is converted to the expected resume response shape. A prior route audit observed repeated tool calls and syntax errors, so reliable tool execution on this route is not established.
   * Tailored resumes are stored in SQLite database `ark.db`.
   * You can download the tailored resume as a `.md` file.
 * **What is Faked / Simplified**:
@@ -80,12 +99,12 @@ Frontend will be live at: `http://localhost:5173`.
 ---
 
 ### Feature 4: Mock Interview with Voice
-* **Status**: **HYBRID (Real AI + Real Web Speech, Optional ElevenLabs)**
+* **Status**: **AI interview flow implemented; ElevenLabs voice requires configuration and live service behavior remains unverified**
 * **What is Real**:
   * Dynamically queries the Groq LLM to generate 3 company-specific questions (Google, Amazon, Stripe, etc.) for Coding, System Design, or Behavioral.
   * Answer evaluation is 100% live: the LLM analyzes your answer, provides strengths/weaknesses, scores it out of 10, and renders a final Bar Raiser report.
-  * Web Speech API microphone input works in Chrome/Safari: clicking the Orb listens to your microphone and transcribes your voice directly into the answer box.
-  * Audio synthesis uses browser speech synthesis out-of-the-box (zero cost) and will use ElevenLabs if an API key is placed in `.env`.
+  * Microphone recording uses `MediaRecorder` and sends audio to `/voice/stt`; route/voice commands use `/voice/navigate/audio`.
+  * Speech output uses `/voice/tts` and audio returned by the interview API. A valid `ELEVENLABS_API_KEY` is required; live ElevenLabs playback was not verified in the latest checks.
 * **What is Faked / Simplified**:
   * **Code Execution in Interview**: There is no live code runner (like Monaco editor with a Python/Java test suite) during the interview. The user explains or types their solution/pseudocode in text, and the LLM evaluates the logic.
   * **Fixed 3-Question Limit**: The interview hardcodes 3 questions per session rather than a continuous 45-minute branching conversation.
@@ -93,7 +112,7 @@ Frontend will be live at: `http://localhost:5173`.
 ---
 
 ### Feature 5: Finding Hackathons (Devpost, Devfolio, Unstop)
-* **Status**: **REAL SEARCH & PARSING**
+* **Status**: **Search adapter plus LLM structuring; not Code Mode**
 * **What is Real**:
   * Searches the live web using DuckDuckGo HTML scraping / Tavily API.
   * The Researcher LLM takes raw search results and structures them into event cards with dates, prize pools, and links.
@@ -104,12 +123,24 @@ Frontend will be live at: `http://localhost:5173`.
 ---
 
 ### Feature 6: Finding Courses (Coursera, Udemy, freeCodeCamp)
-* **Status**: **REAL SEARCH & PARSING**
+* **Status**: **Search adapter plus LLM structuring; not Code Mode**
 * **What is Real**:
   * Live search querying Coursera, Udemy, and freeCodeCamp based on the user's target role and skill gaps.
   * Clicking the card links out directly to the course or search query on that platform.
 * **What is Faked / Simplified**:
   * Course progress tracking (e.g. "62% done") is not connected via OAuth to your personal Udemy/Coursera accounts (Udemy and Coursera do not provide free individual user learning APIs to third parties without an enterprise partner contract).
+
+---
+
+### Feature 7: Job Discovery
+* **Status**: **Backend and frontend implemented; live listing freshness is not guaranteed**
+* **What is Real**:
+  * `/discover/jobs` fetches listings from Himalayas, Arbeitnow, and Jobicy and filters by keyword, location, and remote status; optional skills/preferences can rank results.
+  * `/discover/jobs/from-resume` accepts PDF/TXT resume files, extracts a profile, and ranks matching listings.
+  * The Jobs board is accessible from the sidebar and the Landing page's **Find jobs** shortcut. Resume matches display scores and matched terms.
+* **What is Simplified / Caution**:
+  * Resume skill extraction is based on text and a curated catalog; it is not OCR or a semantic LLM profile.
+  * External providers can be unavailable or return stale listings. Check the original posting before applying.
 
 ---
 
@@ -128,6 +159,6 @@ Frontend will be live at: `http://localhost:5173`.
 
 ## 4. Summary Verdict
 
-* **Is dummy/mock data removed?**: **YES.** The old `frontend/src/mock/` files (`mcp.js`, `resume.js`) have been deleted. All pages make HTTP calls to `http://localhost:8000`.
-* **Is Code Mode working?**: **YES.** The LLM writes Python scripts executing against `app.sdk.ark_tools` in a sandbox, keeping token cost minimal.
-* **Is it ready to demonstrate?**: **YES.** You and your friends can run both terminals, input your real GitHub/LeetCode handles, tailor your real resumes, search for live hackathons, and practice mock technical interviews with voice.
+* **Is dummy/mock data removed?**: The audit observed several live API paths, but that does not prove every displayed value is live or accurate.
+* **Is Code Mode working?**: The custom tool loop and standalone SDK execution were observed, but route reliability is limited and the subprocess is not isolated. It is enabled on resume tailoring, not tracker/discovery/interview. Token savings are not established.
+* **Is the profile connection flow implemented?**: Yes. The UI submits optional usernames, successful provider results are saved and retrievable, and mocked-provider API tests plus a frontend build passed. Live provider behavior was not retested as part of this update.

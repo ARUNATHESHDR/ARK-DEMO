@@ -8,3 +8,5 @@ sqlalchemy[asyncio]>=2.0.35
 aiosqlite>=0.20.0
 python-multipart>=0.0.12
 python-dotenv>=1.0.1
+pypdf>=4.0.0
+beautifulsoup4>=4.12.0

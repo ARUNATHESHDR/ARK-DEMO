@@ -1,13 +1,24 @@
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, Field
 
 
 # ---- Tracker / Progress ----
+CodingPlatform = Literal["github", "leetcode", "hackerrank", "codechef"]
+
+
 class TrackerRequest(BaseModel):
-    github_username: Optional[str] = "torvalds"
-    leetcode_username: Optional[str] = "neal_wu"
+    github_username: Optional[str] = None
+    leetcode_username: Optional[str] = None
     codechef_username: Optional[str] = None
     hackerrank_username: Optional[str] = None
+
+
+class CodingProfileSnapshotResponse(BaseModel):
+    platform: CodingPlatform
+    username: str
+    stats: Dict[str, Any]
+    fetched_at: datetime
 
 
 class TrackerResponse(BaseModel):
@@ -99,3 +110,44 @@ class DiscoveryRequest(BaseModel):
     query: str
     aimed_role: Optional[str] = None
     platform: Optional[str] = None
+
+
+class JobSearchRequest(BaseModel):
+    keyword: str = ""
+    query: Optional[str] = None
+    aimed_role: Optional[str] = None
+    location: str = ""
+    remote_only: bool = False
+    skills: List[str] = Field(default_factory=list)
+    preferences: List[str] = Field(default_factory=list)
+    limit: int = 20
+
+
+# ---- Voice (ElevenLabs TTS / STT / Navigation) ----
+class TTSRequest(BaseModel):
+    text: str
+    voice_id: Optional[str] = None
+    model_id: Optional[str] = None
+    format: str = "mp3"  # "mp3" | "base64"
+
+
+class STTResponse(BaseModel):
+    text: str
+    language_code: Optional[str] = None
+    model_id: str
+    provider: str = "elevenlabs"
+
+
+class VoiceNavigateRequest(BaseModel):
+    text: str
+    with_voice: bool = True
+
+
+class VoiceNavigateResponse(BaseModel):
+    transcript: str
+    route: str
+    label: str
+    reply: str
+    params: Dict[str, Any] = {}
+    audio_base64: Optional[str] = None
+    provider: str = "elevenlabs"
