@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2, Calendar, Building, Download } from 'lucide-react'
+import usePond from '../hooks/usePond.js'
 import { fetchInterviewHistory, fetchInterviewDetail, deleteInterview } from '../api.js'
 
 const TYPE = { coding: 'Coding', design: 'Design', behavioral: 'Behavioral' }
 const barColor = (sc) => (sc >= 8 ? '#6aaa3a' : sc >= 6 ? '#e0a43a' : '#d9573a')
 
-// Past mock interviews saved in the database, same layout as the tailored resume vault.
 export default function InterviewHistory() {
+  const pond = useRef(null)
+  usePond(pond)
+
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -28,17 +31,24 @@ export default function InterviewHistory() {
       setLoading(false)
     }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+  }, [])
 
   useEffect(() => {
-    if (selId == null) { setDetail(null); return }
+    if (selId == null) {
+      setDetail(null)
+      return
+    }
     let alive = true
     setDetailLoading(true)
     fetchInterviewDetail(selId)
       .then((d) => alive && setDetail(d))
       .catch(() => alive && setDetail(null))
       .finally(() => alive && setDetailLoading(false))
-    return () => { alive = false }
+    return () => {
+      alive = false
+    }
   }, [selId])
 
   const remove = async (id, e) => {
@@ -78,7 +88,7 @@ export default function InterviewHistory() {
   const rep = detail?.final_report
 
   return (
-    <section className="pond pg">
+    <section className="pond pg fixed-pg" ref={pond}>
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>INTERVIEW HISTORY</h1>
@@ -87,11 +97,10 @@ export default function InterviewHistory() {
           </span>
         </header>
 
-        <div className="ivx" style={{ height: 'calc(100vh - 120px)' }}>
-          {/* Left: list of saved interviews */}
-          <aside className="iv-side" style={{ width: '340px', overflowY: 'auto' }}>
+        <div className="split-view">
+          <aside className="split-list">
             <div className="ask cx" style={{ padding: '16px' }}>
-              <div className="between" style={{ marginBottom: '12px' }}>
+              <div className="between" style={{ marginBottom: '10px' }}>
                 <b>Saved Interviews</b>
                 <span className="chip soft">{history.length} saved</span>
               </div>
@@ -114,19 +123,18 @@ export default function InterviewHistory() {
                       <div
                         key={h.id}
                         onClick={() => setSelId(h.id)}
-                        className={`rnd ${on ? 'on' : ''}`}
-                        style={{
-                          cursor: 'pointer', padding: '12px', borderRadius: '8px',
-                          border: on ? '1.5px solid #d9573a' : '1px solid #e2e2dc',
-                          background: on ? '#fff9f7' : '#fff',
-                          display: 'flex', flexDirection: 'column', gap: '6px',
-                        }}
+                        className={`vault-item ${on ? 'on' : ''}`}
                       >
                         <div className="between">
                           <b style={{ color: '#111', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <Building size={12} /> {h.company}
                           </b>
-                          <button className="pbtn ghost" onClick={(e) => remove(h.id, e)} title="Delete interview" style={{ padding: '2px 5px', color: '#999' }}>
+                          <button
+                            className="pbtn ghost"
+                            onClick={(e) => remove(h.id, e)}
+                            title="Delete interview"
+                            style={{ padding: '2px 5px', color: '#999' }}
+                          >
                             <Trash2 size={12} />
                           </button>
                         </div>
@@ -147,15 +155,14 @@ export default function InterviewHistory() {
             </div>
           </aside>
 
-          {/* Right: full review of the selected interview */}
-          <section className="ask chatc" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+          <section className="ask split-detail">
             {detailLoading ? (
-              <div style={{ color: '#888' }}>Loading interview...</div>
+              <div className="split-empty">Loading interview...</div>
             ) : detail ? (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <header className="between" style={{ borderBottom: '1px solid #deded8', paddingBottom: '14px', marginBottom: '16px' }}>
+              <>
+                <header className="between split-detail-hd">
                   <div>
-                    <h2 style={{ fontSize: '20px', color: '#111', margin: 0 }}>
+                    <h2 style={{ fontSize: '18px', color: '#111', margin: 0 }}>
                       {detail.company} · {TYPE[detail.round_type] || detail.round_type} round
                     </h2>
                     <small style={{ color: '#666' }}>
@@ -167,50 +174,63 @@ export default function InterviewHistory() {
                   </button>
                 </header>
 
-                {rep ? (
-                  <div className="rep" style={{ marginBottom: '16px' }}>
-                    <b>Report · {rep.overall_score}/10 · {rep.verdict}</b>
-                    {(rep.metrics || []).map(([n, sc]) => (
-                      <div className="rrow" key={n}>
-                        <span>{n}</span>
-                        <div className="bar"><i style={{ width: sc * 10 + '%', background: barColor(sc) }} /></div>
-                        <b>{sc}/10</b>
-                      </div>
-                    ))}
-                    <p style={{ marginTop: '8px', fontSize: '13px', lineHeight: '1.5' }}>{rep.summary}</p>
-                    {rep.strengths?.length > 0 && (
-                      <div><b>Strengths</b>{rep.strengths.map((t) => <small key={t} style={{ display: 'block' }}>+ {t}</small>)}</div>
-                    )}
-                    {rep.improvements?.length > 0 && (
-                      <div style={{ marginTop: 8 }}>
-                        <b>What to improve</b>
-                        {rep.improvements.map((x) => (
-                          <small key={x.area} style={{ display: 'block', marginTop: 6 }}><b>{x.area}.</b> {x.why} Practise: {x.practise}</small>
-                        ))}
-                        <a className="pbtn" href="#courses" style={{ display: 'inline-block', marginTop: 8 }}>Find courses for these gaps</a>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <small style={{ color: '#888', marginBottom: '12px', display: 'block' }}>
-                    This interview was not finished, so there is no final report. {detail.answered}/{detail.total_questions} questions answered.
-                  </small>
-                )}
-
-                <h4>Questions and answers</h4>
-                {detail.turns.map((t, i) => (
-                  <div key={i} style={{ background: '#fff', border: '1px solid #e6e6e2', borderRadius: '8px', padding: '14px', marginTop: '10px' }}>
-                    <b style={{ fontSize: '13px' }}>Q{i + 1}. {t.question}</b>
-                    <p style={{ whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: '1.5', color: '#222', margin: '8px 0' }}>{t.answer}</p>
-                    <small style={{ color: t.score != null ? barColor(t.score) : '#888' }}>
-                      {t.score != null ? `${t.score}/10` : 'Not scored'}{t.topic ? ` · ${t.topic}` : ''}
+                <div className="split-detail-body">
+                  {rep ? (
+                    <div className="rep" style={{ marginBottom: '16px' }}>
+                      <b>Report · {rep.overall_score}/10 · {rep.verdict}</b>
+                      {(rep.metrics || []).map(([n, sc]) => (
+                        <div className="rrow" key={n}>
+                          <span>{n}</span>
+                          <div className="bar"><i style={{ width: sc * 10 + '%', background: barColor(sc) }} /></div>
+                          <b>{sc}/10</b>
+                        </div>
+                      ))}
+                      <p style={{ marginTop: '8px', fontSize: '13px', lineHeight: '1.5' }}>{rep.summary}</p>
+                      {rep.strengths?.length > 0 && (
+                        <div>
+                          <b>Strengths</b>
+                          {rep.strengths.map((t) => (
+                            <small key={t} style={{ display: 'block' }}>+ {t}</small>
+                          ))}
+                        </div>
+                      )}
+                      {rep.improvements?.length > 0 && (
+                        <div style={{ marginTop: 8 }}>
+                          <b>What to improve</b>
+                          {rep.improvements.map((x) => (
+                            <small key={x.area} style={{ display: 'block', marginTop: 6 }}>
+                              <b>{x.area}.</b> {x.why} Practise: {x.practise}
+                            </small>
+                          ))}
+                          <a className="pbtn" href="#courses" style={{ display: 'inline-block', marginTop: 8 }}>
+                            Find courses for these gaps
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <small style={{ color: '#888', marginBottom: '12px', display: 'block' }}>
+                      This interview was not finished, so there is no final report. {detail.answered}/{detail.total_questions} questions answered.
                     </small>
-                    {t.feedback && <small style={{ display: 'block', marginTop: 4, color: '#555' }}>{t.feedback}</small>}
-                  </div>
-                ))}
-              </div>
+                  )}
+
+                  <h4 style={{ margin: '8px 0 6px', color: '#111' }}>Questions and answers</h4>
+                  {detail.turns.map((t, i) => (
+                    <div key={i} className="turn-card">
+                      <b style={{ fontSize: '13px', color: '#111' }}>Q{i + 1}. {t.question}</b>
+                      <p style={{ whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: '1.5', color: '#222', margin: '8px 0' }}>
+                        {t.answer}
+                      </p>
+                      <small style={{ color: t.score != null ? barColor(t.score) : '#888' }}>
+                        {t.score != null ? `${t.score}/10` : 'Not scored'}{t.topic ? ` · ${t.topic}` : ''}
+                      </small>
+                      {t.feedback && <small style={{ display: 'block', marginTop: 4, color: '#555' }}>{t.feedback}</small>}
+                    </div>
+                  ))}
+                </div>
+              </>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#888' }}>
+              <div className="split-empty">
                 Select a saved interview on the left to review it.
               </div>
             )}
