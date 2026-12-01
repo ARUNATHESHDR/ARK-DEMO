@@ -12,9 +12,12 @@ function ring(i, cx, base, R) {
   return 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L') + 'Z'
 }
 const P = [
-  ['S', 150, 330, 'var(--bone)', 'Start · Arrays & hashing'], ['C', 250, 245, 'var(--sage)', 'Core · Two pointers'],
-  ['F', 520, 340, 'var(--bone)', 'Fork · Binary search'], ['H', 440, 255, 'var(--moss)', 'Hill · Trees'],
-  ['L', 590, 245, 'var(--koi)', 'Ledge · Graphs'], ['T', 400, 70, 'var(--bone)', 'Top · System design'],
+  ['S', 150, 330, 'var(--bone)', 'Start · Arrays & hashing', 'https://leetcode.com/problemset/?topicSlugs=array'],
+  ['C', 250, 245, 'var(--sage)', 'Core · Two pointers', 'https://leetcode.com/problemset/?topicSlugs=two-pointers'],
+  ['F', 520, 340, 'var(--bone)', 'Fork · Binary search', 'https://leetcode.com/problemset/?topicSlugs=binary-search'],
+  ['H', 440, 255, 'var(--moss)', 'Hill · Trees', 'https://leetcode.com/problemset/?topicSlugs=tree'],
+  ['L', 590, 245, 'var(--koi)', 'Ledge · Graphs', 'https://leetcode.com/problemset/?topicSlugs=graph'],
+  ['T', 400, 70, 'var(--bone)', 'Top · System design', 'https://leetcode.com/problemset/?topicSlugs=design'],
 ]
 export default function Mountain({ pins = true, route = true, compact = false, fit = false, interactive = false }) {
   const rings = useMemo(() => Array.from({ length: N + 1 }, (_, i) => ring(i, 400, 330, 330)), [])
@@ -30,7 +33,7 @@ export default function Mountain({ pins = true, route = true, compact = false, f
       <g className="rings">{rings.map((d, i) => <path key={i} d={d} />)}</g>
       {route && <path className="route" d="M150 330 C 220 300, 230 250, 290 232 S 330 150, 365 120 S 395 90, 400 72" />}
       {route && <path className="route r2" d="M520 340 C 470 320, 480 270, 450 250 S 410 150, 400 72" />}
-      {pins && P.map(([l, x, y, c, name], i) => {
+      {pins && P.map(([l, x, y, c, name, url], i) => {
         const body = (
           <>
             <line x1={x} y1={y} x2={x} y2={y - 48} stroke={c} strokeWidth="1.5" />
@@ -40,7 +43,7 @@ export default function Mountain({ pins = true, route = true, compact = false, f
         return (
           <g key={l} className="pin" style={{ animationDelay: i * 0.12 + 's' }}>
             {interactive ? (
-              <a href={LEETCODE} target="_blank" rel="noopener noreferrer" aria-label={name + ' (opens LeetCode)'}
+              <a href={url} target="_blank" rel="noopener noreferrer" aria-label={name + ' (opens LeetCode)'}
                 onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)} onFocus={() => setHov(i)} onBlur={() => setHov(null)}>{body}</a>
             ) : body}
           </g>

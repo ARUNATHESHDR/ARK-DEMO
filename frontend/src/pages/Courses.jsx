@@ -103,7 +103,7 @@ export default function Courses() {
         </header>
 
         <div className="crow">
-          <div className="ask rec" style={{ flex: 1 }}>
+          <div className="ask rec" style={{ flex: 1, gridColumn: '1 / -1', width: '100%', maxWidth: 'none' }}>
             <header className="between">
               <b className="ttl">
                 <FileText size={16} /> Skill Upgrading for Your Target Role

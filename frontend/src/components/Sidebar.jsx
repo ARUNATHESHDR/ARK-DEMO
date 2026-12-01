@@ -74,7 +74,7 @@ export default function Sidebar({ page }) {
             aria-label={label}
             title={label}
           >
-            <Icon size={14} />
+            <Icon size={24} />
           </a>
         ))}
       </div>
@@ -85,7 +85,7 @@ export default function Sidebar({ page }) {
         aria-label="Profile"
         title="Profile"
       >
-        <User size={14} />
+        <User size={24} />
       </a>
       <button
         type="button"
@@ -96,7 +96,7 @@ export default function Sidebar({ page }) {
         title={orbTitle}
       >
         <Orb
-          size={18}
+          size={32}
           state={orbState}
           palette={listening ? 'koi' : 'blue'}
           getLevel={listening ? getMicLevel : getSpeechLevel}

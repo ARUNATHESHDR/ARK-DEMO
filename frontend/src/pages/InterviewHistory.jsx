@@ -23,7 +23,7 @@ export default function InterviewHistory() {
     try {
       const data = await fetchInterviewHistory()
       setHistory(data || [])
-      if (data?.length) setSelId((cur) => cur ?? data[0].id)
+      // Wait for user click to open popup
     } catch (err) {
       console.error('Failed to load interview history:', err)
       setError('Could not load interview history. Make sure the backend is running on port 8000.')
@@ -155,11 +155,46 @@ export default function InterviewHistory() {
             </div>
           </aside>
 
-          <section className="ask split-detail">
+          <section
+            style={{
+              display: detail || detailLoading ? 'flex' : 'none',
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000,
+              background: 'rgba(0,0,0,0.55)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+              margin: 0,
+              maxWidth: 'none',
+              borderRadius: 0,
+            }}
+            onClick={() => { setSelId(null); setDetail(null) }}
+          >
             {detailLoading ? (
-              <div className="split-empty">Loading interview...</div>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{ background: '#fff', color: '#111', borderRadius: '14px', padding: '24px 32px' }}
+              >
+                Loading interview...
+              </div>
             ) : detail ? (
-              <>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#fff',
+                  color: '#111',
+                  borderRadius: '14px',
+                  width: '100%',
+                  maxWidth: '780px',
+                  maxHeight: '85vh',
+                  overflowY: 'auto',
+                  overflowX: 'hidden',
+                  overflowWrap: 'anywhere',
+                  padding: '22px',
+                  boxShadow: '0 20px 50px rgba(0,0,0,0.28)',
+                }}
+              >
                 <header className="between split-detail-hd">
                   <div>
                     <h2 style={{ fontSize: '18px', color: '#111', margin: 0 }}>
@@ -169,9 +204,14 @@ export default function InterviewHistory() {
                       {detail.aimed_role} · {new Date(detail.created_at).toLocaleString()}
                     </small>
                   </div>
-                  <button className="pbtn dark" onClick={() => download(detail)}>
-                    <Download size={14} /> Download (.md)
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <button className="pbtn dark" onClick={() => download(detail)}>
+                      <Download size={14} /> Download (.md)
+                    </button>
+                    <button className="pbtn ghost" onClick={() => { setSelId(null); setDetail(null) }}>
+                      Close
+                    </button>
+                  </div>
                 </header>
 
                 <div className="split-detail-body">
@@ -228,12 +268,8 @@ export default function InterviewHistory() {
                     </div>
                   ))}
                 </div>
-              </>
-            ) : (
-              <div className="split-empty">
-                Select a saved interview on the left to review it.
               </div>
-            )}
+            ) : null}
           </section>
         </div>
       </div>

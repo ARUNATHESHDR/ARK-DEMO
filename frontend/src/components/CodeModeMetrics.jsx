@@ -264,6 +264,89 @@ export default function CodeModeMetrics() {
         </p>
       )}
 
+      {(() => {
+        const history = historicalMetrics?.history || [];
+        const withoutPts = history.filter((r) => !r.code_mode);
+        const withPts = history.filter((r) => r.code_mode);
+        const count = Math.max(withoutPts.length, withPts.length, 1);
+        const maxVal = Math.max(
+          ...withoutPts.map((r) => r.total_tokens || 0),
+          ...withPts.map((r) => r.total_tokens || 0),
+          withoutTokens || 0,
+          withTokens || 0,
+          100
+        );
+        const W = 680;
+        const H = 220;
+        const padL = 56;
+        const padR = 20;
+        const padT = 20;
+        const padB = 34;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const toX = (i, total) => padL + (total <= 1 ? plotW / 2 : (i / (total - 1)) * plotW);
+        const toY = (val) => padT + plotH - (val / maxVal) * plotH;
+
+        const withoutSeries = withoutPts.length ? withoutPts : [{ total_tokens: withoutTokens || 0 }];
+        const withSeries = withPts.length ? withPts : [{ total_tokens: withTokens || 0 }];
+
+        const buildPath = (arr) =>
+          arr.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${toX(i, arr.length)} ${toY(pt.total_tokens || 0)}`).join(' ');
+
+        return (
+          <div style={{ marginTop: 22, padding: 16, borderRadius: 10, border: '1px solid rgba(128,128,128,0.2)', background: 'rgba(128,128,128,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, fontSize: 12 }}>
+              <strong>Token Usage Over Runs (X-Y Plot)</strong>
+              <div style={{ display: 'flex', gap: 14 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <i style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
+                  Without Code Mode
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <i style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
+                  With Code Mode
+                </span>
+              </div>
+            </div>
+            <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+                const y = padT + plotH * (1 - t);
+                const label = Math.round(maxVal * t).toLocaleString();
+                return (
+                  <g key={t}>
+                    <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(128,128,128,0.2)" strokeDasharray="3 3" />
+                    <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="currentColor" opacity="0.7">
+                      {label}
+                    </text>
+                  </g>
+                );
+              })}
+              <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="rgba(128,128,128,0.45)" />
+              <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH} stroke="rgba(128,128,128,0.45)" />
+
+              {withoutSeries.length > 1 && (
+                <path d={buildPath(withoutSeries)} fill="none" stroke="#ef4444" strokeWidth="2.5" />
+              )}
+              {withSeries.length > 1 && (
+                <path d={buildPath(withSeries)} fill="none" stroke="#22c55e" strokeWidth="2.5" />
+              )}
+
+              {withoutSeries.map((pt, i) => (
+                <circle key={`wo-${i}`} cx={toX(i, withoutSeries.length)} cy={toY(pt.total_tokens || 0)} r="5" fill="#ef4444" />
+              ))}
+              {withSeries.map((pt, i) => (
+                <circle key={`w-${i}`} cx={toX(i, withSeries.length)} cy={toY(pt.total_tokens || 0)} r="5" fill="#22c55e" />
+              ))}
+
+              <text x={padL + plotW / 2} y={H - 6} textAnchor="middle" fontSize="11" fill="currentColor" opacity="0.75">
+                Run # (1 to {count})
+              </text>
+            </svg>
+          </div>
+        );
+      })()}
+
       {singleResult && (
         <div style={{ marginTop: 14, padding: 12, borderRadius: 8, background: 'rgba(0,0,0,0.25)', fontSize: 13 }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>

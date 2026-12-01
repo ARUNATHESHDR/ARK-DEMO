@@ -388,7 +388,7 @@ export default function Interview() {
         <div className="ivx">
           <section className="ask chatc">
             <header className="chat-hd">
-              <div className="agent">
+              <div className="agent" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '12px', textAlign: 'left' }}>
                 <Orb size={28} state={speaking ? 'talking' : 'idle'} palette="blue" getLevel={getLevel} />
                 <div className="who">
                   <b>{co} · {TYPE[roundType] || roundType} Round</b>

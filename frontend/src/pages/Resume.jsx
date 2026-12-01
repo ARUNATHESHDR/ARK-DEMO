@@ -189,6 +189,7 @@ export default function Resume() {
                 <span className="hint">Drag and drop your PDF or TXT file here, or click to browse</span>
                 <button
                   className="pbtn dark"
+                  style={{ margin: '12px auto 0', alignSelf: 'center' }}
                   onClick={(e) => { e.stopPropagation(); pick.current?.click() }}
                 >
                   Choose File
@@ -272,8 +273,8 @@ export default function Resume() {
             )}
           </section>
 
-          <div className="rs-side">
-            <section className="ask rsc">
+          <div className="rs-side" style={{ display: 'flex', flexDirection: 'column', height: '100%', flex: 1, minHeight: 0 }}>
+            <section className="ask rsc rs-box" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
               <header className="between">
                 <b>Target Role &amp; Company</b>
                 <span className="chip soft">ARK Senior SWE Agent</span>
@@ -319,7 +320,7 @@ export default function Resume() {
               </div>
             </section>
 
-            <section className="ask rsc">
+            <section className="ask rsc rs-box" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
               <header className="between">
                 <b>Skill Alignment &amp; Match</b>
                 {done && <span className="chip soft">{ap.size} edits applied</span>}
@@ -396,7 +397,7 @@ export default function Resume() {
               )}
             </section>
 
-            <section className="ask rsc">
+            <section className="ask rsc rs-box" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
               <header className="between">
                 <b>Suggested Changes</b>
                 {done && <button className="pbtn ghost" onClick={applyAll}>Apply all</button>}

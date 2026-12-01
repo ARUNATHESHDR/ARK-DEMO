@@ -190,13 +190,13 @@ export default function useListen({ lang = null, onResult, onAudio, onError } = 
   }, [stopTracks, supported, transcribing])
 
   const stop = useCallback(() => {
+    setListening(false)
     const rec = recorderRef.current
     if (rec && rec.state !== 'inactive') {
       try {
         rec.stop()
       } catch {
         stopTracks()
-        setListening(false)
       }
     }
   }, [stopTracks])

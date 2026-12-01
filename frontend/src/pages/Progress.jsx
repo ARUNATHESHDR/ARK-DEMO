@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import Mountain from '../components/Mountain.jsx'
-import CodeModeMetrics from '../components/CodeModeMetrics.jsx'
 import usePond from '../hooks/usePond.js'
 import { fetchTrackerProgress } from '../api.js'
 
@@ -27,6 +26,31 @@ export default function Progress() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [syncedAt, setSyncedAt] = useState('not synced yet')
+  const [selectedRepo, setSelectedRepo] = useState(null)
+  const [repoReadme, setRepoReadme] = useState('')
+  const [readmeLoading, setReadmeLoading] = useState(false)
+
+  const openRepoModal = async (repo) => {
+    setSelectedRepo(repo)
+    setRepoReadme('')
+    const owner = (handles.github_username || data?.github?.username || '').trim()
+    if (!owner || !repo?.name) return
+    setReadmeLoading(true)
+    try {
+      const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo.name)}/readme`, {
+        headers: { Accept: 'application/vnd.github.raw+json' },
+      })
+      if (res.ok) {
+        setRepoReadme(await res.text())
+      } else {
+        setRepoReadme('No README.md found for this repository.')
+      }
+    } catch {
+      setRepoReadme('Could not load README.md from GitHub.')
+    } finally {
+      setReadmeLoading(false)
+    }
+  }
 
   const loadStats = async (h = handles) => {
     const submittedHandles = Object.fromEntries(
@@ -99,7 +123,7 @@ export default function Progress() {
 
   return (
     <section className="pond pg" ref={pond}>
-      <div className="pg-in">
+      <div className="pg-in" style={{ maxWidth: 'none', width: '100%', margin: '0 auto' }}>
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>YOUR CLIMB</h1>
           <span className="mcp-badge">
@@ -107,8 +131,8 @@ export default function Progress() {
           </span>
         </header>
 
-        <div className="pgrid">
-          <div className="ask cx s3" style={{ padding: '16px' }}>
+        <div className="pgrid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+          <div className="ask cx s3" style={{ padding: '16px', gridColumn: '1 / -1' }}>
             <header className="between">
               <b>Optional Public Profiles</b>
               <button className="pbtn dark" onClick={() => loadStats()} disabled={loading || !hasUsernames}>
@@ -175,7 +199,7 @@ export default function Progress() {
           ))}
 
           {/* AI profile assessment */}
-          <div className="ask cx s3 beige">
+          <div className="ask cx s3 beige" style={{ gridColumn: '1 / -1' }}>
             <header className="between">
               <b>AI Engineer Assessment &amp; Action Plan</b>
               <span className="chip soft">AI Profile Analysis</span>
@@ -185,7 +209,7 @@ export default function Progress() {
             </p>
           </div>
 
-          <div className="ask mtn-card s3">
+          <div className="ask mtn-card s3" style={{ gridColumn: '1 / -1' }}>
             <header className="between">
               <b>Mastery route</b>
               <span className="hint">Interactive Mountain Skill Ascent</span>
@@ -194,16 +218,24 @@ export default function Progress() {
           </div>
 
           {/* GitHub repositories */}
-          <div className="ask cx s3">
+          <div className="ask cx" style={{ gridColumn: '1 / -1' }}>
             <small>Active GitHub Projects (Live API)</small>
             <ul className="solves" style={{ marginTop: '10px' }}>
               {topRepos.length > 0 ? (
                 topRepos.map((r) => (
-                  <li key={r.name}>
+                  <li
+                    key={r.name}
+                    onClick={() => openRepoModal(r)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openRepoModal(r) }}
+                    style={{ cursor: 'pointer', borderRadius: '8px', transition: 'background 0.15s' }}
+                    title="Click to view repository details & README"
+                  >
                     <span className="nm">
                       {r.name} <small>★ {r.stars} · {r.language}</small>
                     </span>
-                    <small style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <small style={{ width: '380px', maxWidth: '45%', flexShrink: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {r.description || 'Public repository'}
                     </small>
                   </li>
@@ -214,8 +246,95 @@ export default function Progress() {
             </ul>
           </div>
         </div>
-        <CodeModeMetrics />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
+          <a
+            href="#codemode"
+            className="pbtn ghost"
+            style={{
+              textDecoration: 'none',
+              fontSize: '12px',
+              padding: '6px 12px',
+              borderRadius: '8px',
+            }}
+          >
+            Code Mode →
+          </a>
+        </div>
       </div>
+
+      {selectedRepo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedRepo.name}
+          onClick={() => setSelectedRepo(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '720px',
+              maxHeight: '82vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee', gap: '12px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px' }}>{selectedRepo.name}</h3>
+                <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#666' }}>
+                  ★ {selectedRepo.stars} · {selectedRepo.language || 'Unknown'} — {selectedRepo.description || 'Public repository'}
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {(handles.github_username || data?.github?.username) && (
+                  <a
+                    href={`https://github.com/${encodeURIComponent(handles.github_username || data?.github?.username)}/${encodeURIComponent(selectedRepo.name)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="pbtn dark"
+                    style={{ padding: '6px 12px', fontSize: '12px', textDecoration: 'none' }}
+                  >
+                    Open on GitHub ↗
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="pbtn ghost"
+                  onClick={() => setSelectedRepo(null)}
+                  style={{ padding: '6px 10px', fontSize: '12px' }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '16px 20px', background: '#fafaf7' }}>
+              {readmeLoading ? (
+                <p style={{ margin: 0, fontSize: '13px', color: '#666' }}>Loading README.md...</p>
+              ) : (
+                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'inherit', fontSize: '13px', lineHeight: 1.55, color: '#222' }}>
+                  {repoReadme}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

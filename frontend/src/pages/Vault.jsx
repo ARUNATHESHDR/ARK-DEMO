@@ -17,7 +17,7 @@ export default function TailoredVault() {
       const data = await fetchResumeHistory()
       setHistory(data || [])
       if (data && data.length > 0 && !selectedResume) {
-        setSelectedResume(data[0])
+        // Wait for user click to open popup
       }
     } catch (err) {
       console.error('Failed to load resume vault:', err)
@@ -123,9 +123,39 @@ export default function TailoredVault() {
             </div>
           </aside>
 
-          <section className="ask split-detail">
+          <section
+            style={{
+              display: selectedResume ? 'flex' : 'none',
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1000,
+              background: 'rgba(0,0,0,0.55)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+              margin: 0,
+              maxWidth: 'none',
+              borderRadius: 0,
+            }}
+            onClick={() => setSelectedResume(null)}
+          >
             {selectedResume ? (
-              <>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: '#fff',
+                  color: '#111',
+                  borderRadius: '14px',
+                  width: '100%',
+                  maxWidth: '780px',
+                  maxHeight: '85vh',
+                  overflowY: 'auto',
+                  overflowX: 'hidden',
+                  overflowWrap: 'anywhere',
+                  padding: '22px',
+                  boxShadow: '0 20px 50px rgba(0,0,0,0.28)',
+                }}
+              >
                 <header className="between split-detail-hd">
                   <div>
                     <h2 style={{ fontSize: '18px', color: '#111', margin: 0 }}>
@@ -135,9 +165,14 @@ export default function TailoredVault() {
                       Target: {selectedResume.target_company || 'General Tech'} · Saved {new Date(selectedResume.created_at).toLocaleString()}
                     </small>
                   </div>
-                  <button className="pbtn dark" onClick={() => downloadResume(selectedResume)}>
-                    <Download size={14} /> Download (.md)
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <button className="pbtn dark" onClick={() => downloadResume(selectedResume)}>
+                      <Download size={14} /> Download (.md)
+                    </button>
+                    <button className="pbtn ghost" onClick={() => setSelectedResume(null)}>
+                      Close
+                    </button>
+                  </div>
                 </header>
 
                 <div className="split-detail-body">
@@ -166,12 +201,8 @@ export default function TailoredVault() {
                     </pre>
                   </div>
                 </div>
-              </>
-            ) : (
-              <div className="split-empty">
-                Select a stored tailored resume from the left to view and download.
               </div>
-            )}
+            ) : null}
           </section>
         </div>
       </div>

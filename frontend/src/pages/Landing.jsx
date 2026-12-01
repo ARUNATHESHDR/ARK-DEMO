@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Moon, Sun } from 'lucide-react'
 import Orb from '../components/Orb.jsx'
 import useListen from '../hooks/useListen.js'
 import usePond from '../hooks/usePond.js'
@@ -33,6 +34,24 @@ const fallbackRoute = (text) => {
 }
 
 export default function Landing({ go }) {
+  const [dark, setDark] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ark_theme') === 'dark'
+      document.documentElement.classList.toggle('dark', saved)
+      return saved
+    } catch {
+      return false
+    }
+  })
+
+  const toggleTheme = () => {
+    const next = !dark
+    setDark(next)
+    document.documentElement.classList.toggle('dark', next)
+    try {
+      localStorage.setItem('ark_theme', next ? 'dark' : 'light')
+    } catch {}
+  }
   const [q, setQ] = useState('')
   const [i, setI] = useState(0)
   const [routing, setRouting] = useState(false)
@@ -172,6 +191,33 @@ export default function Landing({ go }) {
           ))}
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={dark ? 'Light mode' : 'Dark mode'}
+        style={{
+          position: 'fixed',
+          bottom: '18px',
+          right: '18px',
+          width: '36px',
+          height: '36px',
+          borderRadius: '50%',
+          border: '1px solid rgba(128,128,128,0.28)',
+          background: dark ? '#1a1b1e' : '#ffffff',
+          color: dark ? '#f4f4f0' : '#111111',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+          zIndex: 50,
+          transition: 'transform 0.15s ease, background 0.2s ease',
+        }}
+      >
+        {dark ? <Sun size={16} /> : <Moon size={16} />}
+      </button>
     </section>
   )
 }

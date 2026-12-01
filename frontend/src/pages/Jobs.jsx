@@ -8,6 +8,7 @@ import {
   FileText,
   Sparkles,
   AlertCircle,
+  Plus,
   X,
   RotateCcw,
   Archive,
@@ -82,6 +83,7 @@ export default function Jobs() {
   const [vaultLoading, setVaultLoading] = useState(true)
   const [vaultError, setVaultError] = useState('')
   const [selectedVaultId, setSelectedVaultId] = useState('')
+  const [vaultModalOpen, setVaultModalOpen] = useState(false)
   const [activeVaultResume, setActiveVaultResume] = useState(null)
 
   const [profile, setProfile] = useState(null)
@@ -591,42 +593,38 @@ export default function Jobs() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flex: '1 1 320px', justifyContent: 'flex-end' }}>
-            <select
-              value={selectedVaultId}
-              onChange={onSelectVaultResume}
+            <button
+              type="button"
+              onClick={() => setVaultModalOpen(true)}
               disabled={loading || vaultLoading || vaultResumes.length === 0}
-              aria-label="Select resume from Tailored Vault"
+              aria-label="Open Tailored Vault to select a resume"
+              title="Select a saved tailored resume from Vault"
               style={{
-                flex: '1 1 220px',
-                maxWidth: '380px',
-                minWidth: '180px',
-                padding: '6px 10px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
-                border: '1px solid #deded8',
-                background: '#fff',
-                color: '#111',
-                fontSize: '12px',
-                fontFamily: 'inherit',
+                border: 'none',
+                background: '#000',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: loading || vaultLoading || vaultResumes.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: loading || vaultLoading || vaultResumes.length === 0 ? 0.5 : 1,
+                flexShrink: 0,
               }}
             >
-              <option value="">
-                {vaultLoading
-                  ? 'Loading Tailored Vault...'
-                  : vaultResumes.length === 0
-                    ? 'No saved resumes in Vault'
-                    : 'Select a saved tailored resume...'}
-              </option>
-              {vaultResumes.map((r) => {
-                const companyPart = r.target_company ? ` · ${r.target_company}` : ''
-                const datePart = r.created_at ? ` (${new Date(r.created_at).toLocaleDateString()})` : ''
-                const statusPart = r.has_valid_markdown === false ? ' [Error placeholder - no .md]' : ''
-                return (
-                  <option key={r.id} value={String(r.id)}>
-                    {`#${r.id} · ${r.aimed_role || 'Tailored Resume'}${companyPart}${datePart}${statusPart}`}
-                  </option>
-                )
-              })}
-            </select>
+              <Plus size={18} strokeWidth={2.5} />
+            </button>
+
+            {selectedVaultId && (
+              <span style={{ fontSize: '12px', color: '#444', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {(() => {
+                  const found = vaultResumes.find((r) => String(r.id) === String(selectedVaultId))
+                  return found ? `#${found.id} · ${found.aimed_role || 'Tailored Resume'}` : `#${selectedVaultId}`
+                })()}
+              </span>
+            )}
 
             <button
               type="button"
@@ -993,7 +991,98 @@ export default function Jobs() {
                 {bd.description_available === false && (
                   <small>Note: This listing provides minimal description text; missing details are not penalized.</small>
                 )}
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 2. Matched Skills */}
               <section className="bd-sec">
@@ -1025,7 +1114,98 @@ export default function Jobs() {
                     </div>
                   </div>
                 )}
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 3. Missing Skills */}
               <section className="bd-sec">
@@ -1042,7 +1222,98 @@ export default function Jobs() {
                 {missing.length > 0 && bd.missing_skills_note && (
                   <small>{bd.missing_skills_note}</small>
                 )}
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 4. Evidence */}
               <section className="bd-sec">
@@ -1060,7 +1331,98 @@ export default function Jobs() {
                 ) : (
                   <small>{bd.evidence_note || 'No resume evidence available for this search.'}</small>
                 )}
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 5. Role Relevance */}
               <section className="bd-sec">
@@ -1078,7 +1440,98 @@ export default function Jobs() {
                     ))}
                   </ul>
                 )}
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 6. Education & Experience Compatibility */}
               <section className="bd-sec">
@@ -1106,7 +1559,98 @@ export default function Jobs() {
                   </div>
                 </div>
                 <small>{eduExp.assessment || 'Information not available for full comparison.'}</small>
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               {/* 7. Location Compatibility */}
               <section className="bd-sec">
@@ -1123,7 +1667,98 @@ export default function Jobs() {
                   </div>
                 </div>
                 <small>{locCompat.note || 'Location compatibility details unavailable.'}</small>
-              </section>
+                {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
 
               <footer className="between" style={{ borderTop: '1px solid #deded8', paddingTop: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1170,6 +1805,97 @@ export default function Jobs() {
           </div>
         )
       })()}
+      {vaultModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored Resume Vault"
+          onClick={() => setVaultModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#fff',
+              color: '#111',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '640px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid #eee' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px' }}>Tailored Resume Vault</h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#666' }}>Click a saved resume to select and match jobs</p>
+              </div>
+              <button
+                type="button"
+                className="pbtn ghost"
+                onClick={() => setVaultModalOpen(false)}
+                aria-label="Close Vault popup"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '14px 20px', display: 'grid', gap: '10px' }}>
+              {vaultResumes.map((r) => {
+                const isSelected = String(r.id) === String(selectedVaultId)
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectVaultResume({ target: { value: String(r.id) } })
+                      setVaultModalOpen(false)
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: isSelected ? '2px solid #000' : '1px solid #e5e5e0',
+                      background: isSelected ? '#f7f7f4' : '#fff',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '14px', color: '#111' }}>
+                        #{r.id} · {r.aimed_role || 'Tailored Resume'}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#666', marginTop: '2px' }}>
+                        {r.target_company || 'General'}
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleDateString()}` : ''}
+                        {r.has_valid_markdown === false ? ' · [No .md]' : ''}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#000' }}>
+                      {isSelected ? 'Selected' : 'Select →'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
