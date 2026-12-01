@@ -3,8 +3,6 @@ import Mountain from '../components/Mountain.jsx'
 import usePond from '../hooks/usePond.js'
 import { fetchTrackerProgress } from '../api.js'
 
-const DIFF = { Easy: '#6aaa3a', Medium: '#e0a43a', Hard: '#d9573a' }
-
 export default function Progress() {
   const pond = useRef(null)
   usePond(pond)
@@ -108,62 +106,58 @@ export default function Progress() {
           </span>
         </header>
 
-        <div className="ask cx s3" style={{ padding: '16px', marginBottom: '20px' }}>
-          <header className="between">
-            <b>Optional Public Profiles</b>
-            <button className="pbtn dark" onClick={() => loadStats()} disabled={loading || !hasUsernames}>
-              {loading ? 'Fetching profiles...' : 'Proceed'}
-            </button>
-          </header>
-          <small style={{ display: 'block', marginTop: '6px', color: '#666' }}>
-            Enter any usernames you want to connect. Stats are saved by platform and username so other ARK services can reuse them; no passwords are needed.
-          </small>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '12px' }}>
-            <div>
-              <small>GitHub Username</small>
-              <input
-                className="f-in"
-                value={handles.github_username}
-                onChange={(e) => setHandles({ ...handles, github_username: e.target.value })}
-                placeholder="e.g. torvalds"
-                style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #ddd' }}
-              />
-            </div>
-            <div>
-              <small>LeetCode Username</small>
-              <input
-                className="f-in"
-                value={handles.leetcode_username}
-                onChange={(e) => setHandles({ ...handles, leetcode_username: e.target.value })}
-                placeholder="e.g. neal_wu"
-                style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #ddd' }}
-              />
-            </div>
-            <div>
-              <small>HackerRank Username</small>
-              <input
-                className="f-in"
-                value={handles.hackerrank_username}
-                onChange={(e) => setHandles({ ...handles, hackerrank_username: e.target.value })}
-                placeholder="optional"
-                style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #ddd' }}
-              />
-            </div>
-            <div>
-              <small>CodeChef Username</small>
-              <input
-                className="f-in"
-                value={handles.codechef_username}
-                onChange={(e) => setHandles({ ...handles, codechef_username: e.target.value })}
-                placeholder="optional"
-                style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #ddd' }}
-              />
-            </div>
-          </div>
-          {error && <small role="alert" style={{ display: 'block', color: '#b42318', marginTop: '10px' }}>{error}</small>}
-        </div>
-
         <div className="pgrid">
+          <div className="ask cx s3" style={{ padding: '16px' }}>
+            <header className="between">
+              <b>Optional Public Profiles</b>
+              <button className="pbtn dark" onClick={() => loadStats()} disabled={loading || !hasUsernames}>
+                {loading ? 'Fetching profiles...' : 'Proceed'}
+              </button>
+            </header>
+            <small style={{ display: 'block', marginTop: '4px', color: '#666' }}>
+              Enter any usernames you want to connect. Stats are saved by platform and username so other ARK services can reuse them; no passwords are needed.
+            </small>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '8px' }}>
+              <div>
+                <small>GitHub Username</small>
+                <input
+                  className="f-in side-in"
+                  value={handles.github_username}
+                  onChange={(e) => setHandles({ ...handles, github_username: e.target.value })}
+                  placeholder="e.g. torvalds"
+                />
+              </div>
+              <div>
+                <small>LeetCode Username</small>
+                <input
+                  className="f-in side-in"
+                  value={handles.leetcode_username}
+                  onChange={(e) => setHandles({ ...handles, leetcode_username: e.target.value })}
+                  placeholder="e.g. neal_wu"
+                />
+              </div>
+              <div>
+                <small>HackerRank Username</small>
+                <input
+                  className="f-in side-in"
+                  value={handles.hackerrank_username}
+                  onChange={(e) => setHandles({ ...handles, hackerrank_username: e.target.value })}
+                  placeholder="optional"
+                />
+              </div>
+              <div>
+                <small>CodeChef Username</small>
+                <input
+                  className="f-in side-in"
+                  value={handles.codechef_username}
+                  onChange={(e) => setHandles({ ...handles, codechef_username: e.target.value })}
+                  placeholder="optional"
+                />
+              </div>
+            </div>
+            {error && <small role="alert" style={{ display: 'block', color: '#b42318', marginTop: '8px' }}>{error}</small>}
+          </div>
+
           {sites.map((s) => (
             <div className="ask cx" key={s.name}>
               <small>{s.name} · {s.label}</small>
@@ -182,7 +176,7 @@ export default function Progress() {
           {/* AI profile assessment */}
           <div className="ask cx s3 beige">
             <header className="between">
-              <b>AI Engineer Assessment & Action Plan</b>
+              <b>AI Engineer Assessment &amp; Action Plan</b>
               <span className="chip soft">AI Profile Analysis</span>
             </header>
             <p style={{ marginTop: '10px', lineHeight: '1.6', color: '#222' }}>

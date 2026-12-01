@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react'
-import { FileText, Download, Trash2, Calendar, Building, Sparkles, ArrowUpRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Download, Trash2, Calendar, Building } from 'lucide-react'
+import usePond from '../hooks/usePond.js'
 import { fetchResumeHistory, deleteResumeFromHistory } from '../api.js'
 
 export default function TailoredVault() {
+  const pond = useRef(null)
+  usePond(pond)
+
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [selectedResume, setSelectedResume] = useState(null)
@@ -24,6 +28,7 @@ export default function TailoredVault() {
 
   useEffect(() => {
     loadVault()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleDelete = async (id, e) => {
@@ -31,9 +36,10 @@ export default function TailoredVault() {
     if (!window.confirm('Delete this tailored resume record from the database?')) return
     try {
       await deleteResumeFromHistory(id)
-      setHistory((prev) => prev.filter((r) => r.id !== id))
+      const rest = history.filter((r) => r.id !== id)
+      setHistory(rest)
       if (selectedResume?.id === id) {
-        setSelectedResume(null)
+        setSelectedResume(rest.length ? rest[0] : null)
       }
     } catch (err) {
       console.error('Delete error:', err)
@@ -50,7 +56,7 @@ export default function TailoredVault() {
   }
 
   return (
-    <section className="pond pg">
+    <section className="pond pg fixed-pg" ref={pond}>
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>TAILORED RESUME VAULT</h1>
@@ -59,11 +65,10 @@ export default function TailoredVault() {
           </span>
         </header>
 
-        <div className="ivx" style={{ height: 'calc(100vh - 120px)' }}>
-          {/* Left Column: List of stored tailored resumes */}
-          <aside className="iv-side" style={{ width: '340px', overflowY: 'auto' }}>
+        <div className="split-view">
+          <aside className="split-list">
             <div className="ask cx" style={{ padding: '16px' }}>
-              <div className="between" style={{ marginBottom: '12px' }}>
+              <div className="between" style={{ marginBottom: '10px' }}>
                 <b>Saved Tailored Resumes</b>
                 <span className="chip soft">{history.length} saved</span>
               </div>
@@ -82,17 +87,7 @@ export default function TailoredVault() {
                       <div
                         key={r.id}
                         onClick={() => setSelectedResume(r)}
-                        className={`rnd ${isSelected ? 'on' : ''}`}
-                        style={{
-                          cursor: 'pointer',
-                          padding: '12px',
-                          borderRadius: '8px',
-                          border: isSelected ? '1.5px solid #d9573a' : '1px solid #e2e2dc',
-                          background: isSelected ? '#fff9f7' : '#fff',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '6px',
-                        }}
+                        className={`vault-item ${isSelected ? 'on' : ''}`}
                       >
                         <div className="between">
                           <b style={{ color: '#111', fontSize: '13px' }}>{r.aimed_role}</b>
@@ -128,13 +123,12 @@ export default function TailoredVault() {
             </div>
           </aside>
 
-          {/* Right Column: Full Resume Preview & Download */}
-          <section className="ask chatc" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+          <section className="ask split-detail">
             {selectedResume ? (
-              <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <header className="between" style={{ borderBottom: '1px solid #deded8', paddingBottom: '14px', marginBottom: '16px' }}>
+              <>
+                <header className="between split-detail-hd">
                   <div>
-                    <h2 style={{ fontSize: '20px', color: '#111', margin: 0 }}>
+                    <h2 style={{ fontSize: '18px', color: '#111', margin: 0 }}>
                       {selectedResume.aimed_role}
                     </h2>
                     <small style={{ color: '#666' }}>
@@ -146,43 +140,35 @@ export default function TailoredVault() {
                   </button>
                 </header>
 
-                <div className="sres" style={{ flex: 1, overflowY: 'auto', background: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #e6e6e2' }}>
-                  {selectedResume.summary_tailored && (
-                    <div style={{ marginBottom: '16px' }}>
-                      <h4>Tailored Summary Snapshot</h4>
-                      <p style={{ lineHeight: '1.6', color: '#222' }}>{selectedResume.summary_tailored}</p>
-                    </div>
-                  )}
-
-                  {selectedResume.added_skills?.length > 0 && (
-                    <div style={{ marginBottom: '16px' }}>
-                      <h4>Key Role Competencies Added</h4>
-                      <div className="tags" style={{ marginTop: '6px' }}>
-                        {selectedResume.added_skills.map((s) => (
-                          <span key={s} className="ok">+{s}</span>
-                        ))}
+                <div className="split-detail-body">
+                  <div className="vault-doc">
+                    {selectedResume.summary_tailored && (
+                      <div style={{ marginBottom: '16px' }}>
+                        <h4>Tailored Summary Snapshot</h4>
+                        <p style={{ lineHeight: '1.6', color: '#222' }}>{selectedResume.summary_tailored}</p>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  <h4>Full Tailored Document Content</h4>
-                  <pre style={{
-                    whiteSpace: 'pre-wrap',
-                    fontFamily: 'monospace',
-                    fontSize: '12px',
-                    lineHeight: '1.6',
-                    background: '#fafafa',
-                    padding: '14px',
-                    borderRadius: '6px',
-                    border: '1px solid #eee',
-                    marginTop: '8px',
-                  }}>
-                    {selectedResume.full_tailored_text || 'No markdown body saved.'}
-                  </pre>
+                    {selectedResume.added_skills?.length > 0 && (
+                      <div style={{ marginBottom: '16px' }}>
+                        <h4>Key Role Competencies Added</h4>
+                        <div className="tags" style={{ marginTop: '6px' }}>
+                          {selectedResume.added_skills.map((s) => (
+                            <span key={s} className="ok">+{s}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <h4>Full Tailored Document Content</h4>
+                    <pre className="doc-pre">
+                      {selectedResume.full_tailored_text || 'No markdown body saved.'}
+                    </pre>
+                  </div>
                 </div>
-              </div>
+              </>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#888' }}>
+              <div className="split-empty">
                 Select a stored tailored resume from the left to view and download.
               </div>
             )}
