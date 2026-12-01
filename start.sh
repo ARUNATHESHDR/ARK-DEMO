@@ -8,6 +8,7 @@ VENV_DIR="$BACKEND_DIR/.venv"
 REQ_FILE="$BACKEND_DIR/requirements.txt"
 REQ_STAMP="$VENV_DIR/.requirements.stamp"
 PKG_FILE="$FRONTEND_DIR/package.json"
+LOCK_FILE="$FRONTEND_DIR/package-lock.json"
 NPM_STAMP="$FRONTEND_DIR/node_modules/.install.stamp"
 
 BACKEND_PID=""
@@ -52,9 +53,17 @@ if [ ! -f "$REQ_STAMP" ] || [ "$REQ_FILE" -nt "$REQ_STAMP" ]; then
 fi
 
 if [ ! -f "$BACKEND_DIR/.env" ]; then
+  if [ ! -f "$BACKEND_DIR/.env.example" ]; then
+    echo "Error: backend/.env.example was not found."
+    exit 1
+  fi
   cp "$BACKEND_DIR/.env.example" "$BACKEND_DIR/.env"
   echo "Created backend/.env from .env.example."
   echo "Reminder: add your ELEVENLABS_API_KEY and GROQ_API_KEY in backend/.env."
+fi
+
+if grep -q "your_groq_api_key" "$BACKEND_DIR/.env" 2>/dev/null; then
+  echo "Warning: GROQ_API_KEY in backend/.env still has the placeholder value."
 fi
 
 if grep -q "your_elevenlabs_api_key_here" "$BACKEND_DIR/.env" 2>/dev/null; then
@@ -62,7 +71,7 @@ if grep -q "your_elevenlabs_api_key_here" "$BACKEND_DIR/.env" 2>/dev/null; then
 fi
 
 echo "==> Checking frontend dependencies..."
-if [ ! -d "$FRONTEND_DIR/node_modules" ] || [ ! -f "$NPM_STAMP" ] || [ "$PKG_FILE" -nt "$NPM_STAMP" ]; then
+if [ ! -d "$FRONTEND_DIR/node_modules" ] || [ ! -f "$NPM_STAMP" ] || [ "$PKG_FILE" -nt "$NPM_STAMP" ] || [ "$LOCK_FILE" -nt "$NPM_STAMP" ]; then
   echo "Installing frontend packages..."
   (cd "$FRONTEND_DIR" && npm install)
   touch "$NPM_STAMP"
@@ -92,22 +101,30 @@ echo "==> Starting Vite frontend on http://localhost:5173 ..."
 FRONTEND_PID=$!
 
 echo "==> Waiting for servers to come online..."
-for _ in $(seq 1 40); do
-  if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
-    echo "Error: Backend process exited unexpectedly."
-    exit 1
-  fi
-  if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
-    echo "Error: Frontend process exited unexpectedly."
-    exit 1
-  fi
-  if command -v curl >/dev/null 2>&1; then
+if command -v curl >/dev/null 2>&1; then
+  READY=0
+  for _ in $(seq 1 40); do
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+      echo "Error: Backend process exited unexpectedly."
+      exit 1
+    fi
+    if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+      echo "Error: Frontend process exited unexpectedly."
+      exit 1
+    fi
     if curl -fsS "http://localhost:8000/health" >/dev/null 2>&1 && curl -fsS "http://localhost:5173" >/dev/null 2>&1; then
+      READY=1
       break
     fi
+    sleep 0.5
+  done
+  if [ "$READY" -ne 1 ]; then
+    echo "Error: ARK servers did not become healthy within 20 seconds."
+    exit 1
   fi
-  sleep 0.5
-done
+else
+  echo "Warning: curl was not found; skipping HTTP readiness checks."
+fi
 
 echo ""
 echo "ARK is running:"

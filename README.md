@@ -55,7 +55,8 @@ Code Mode is enabled on the resume-tailoring path. Tracker, discovery, and inter
    * User selects `oa` or `technical` round, aimed role, and optional resume.
    * Agent loads `interviewer` (+ `researcher`) skills, asks questions, scores answers (`0-10`), gives strengths/gaps feedback, and optionally returns ElevenLabs base64 MP3 audio.
 3. **Job Discovery (`/discover/jobs`)**
-   * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
+   * Aggregates live listings from Himalayas, Arbeitnow, and Jobicy, with keyword, location, remote-only, and optional skills/preferences ranking filters.
+   * `/discover/jobs/from-resume` extracts skills from an uploaded PDF or text resume and ranks matching listings; provider outages are returned as an explicit error.
 4. **Course & Certification Discovery (`/discover/courses`)**
    * Uses the search adapter and researcher prompt; the route does not enable Code Mode.
 5. **Hackathon Discovery (`/discover/hackathons`)**
@@ -94,8 +95,9 @@ Profile snapshots are keyed globally by platform and username; ARK authenticatio
 - [x] Frontend course recommendations UI
 
 ### 5. Job Discovery
-- [x] FastAPI `/discover/jobs` endpoint using the search adapter (Code Mode disabled)
-- [ ] Frontend job board UI & resume-match scoring
+- [x] FastAPI `/discover/jobs` endpoint with live listings, filters, and optional skills/preferences ranking
+- [x] FastAPI `/discover/jobs/from-resume` endpoint with resume skill extraction and matching
+- [ ] Frontend job board UI
 
 ### 6. Coding Progress Tracker
 - [x] FastAPI `/tracker/progress` endpoint

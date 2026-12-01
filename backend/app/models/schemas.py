@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ---- Tracker / Progress ----
@@ -110,6 +110,17 @@ class DiscoveryRequest(BaseModel):
     query: str
     aimed_role: Optional[str] = None
     platform: Optional[str] = None
+
+
+class JobSearchRequest(BaseModel):
+    keyword: str = ""
+    query: Optional[str] = None
+    aimed_role: Optional[str] = None
+    location: str = ""
+    remote_only: bool = False
+    skills: List[str] = Field(default_factory=list)
+    preferences: List[str] = Field(default_factory=list)
+    limit: int = 20
 
 
 # ---- Voice (ElevenLabs TTS / STT / Navigation) ----
