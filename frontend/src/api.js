@@ -1,4 +1,17 @@
-const API_BASE = 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+
+async function fetchBackend(endpoint, options) {
+  try {
+    return await fetch(`${API_BASE}${endpoint}`, options);
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    const target = API_BASE || 'the same-origin Vite proxy';
+    throw new Error(
+      `Could not reach the ARK API through ${target}. Confirm the FastAPI backend is running. ${error?.message || error}`,
+      { cause: error },
+    );
+  }
+}
 
 function parseApiError(status, errText, prefix = 'API Error') {
   try {
@@ -20,7 +33,7 @@ export async function apiRequest(endpoint, method = 'GET', body = null) {
   if (body) {
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(`${API_BASE}${endpoint}`, options);
+  const response = await fetchBackend(endpoint, options);
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`API Error ${response.status}: ${errText}`);
@@ -102,7 +115,7 @@ export const tailorResume = (payload) =>
   apiRequest('/resume/tailor', 'POST', payload);
 
 export const uploadAndTailorResume = async (formData) => {
-  const response = await fetch(`${API_BASE}/resume/upload`, {
+  const response = await fetchBackend('/resume/upload', {
     method: 'POST',
     body: formData,
   });
@@ -142,8 +155,8 @@ export const deleteInterview = (id) =>
   apiRequest(`/interview/history/${id}`, 'DELETE');
 
 // ---- Discovery ----
-export const fetchHackathons = (query) =>
-  apiRequest('/discover/hackathons', 'POST', { query });
+export const fetchHackathons = (query, location) =>
+  apiRequest('/discover/hackathons', 'POST', { query, location });
 
 export const fetchCourses = (query, aimed_role) =>
   apiRequest('/discover/courses', 'POST', { query, aimed_role });
@@ -154,7 +167,7 @@ export const fetchJobs = (queryOrPayload, aimed_role) =>
     : { query: queryOrPayload, aimed_role });
 
 export const discoverJobsFromResume = async (formData) => {
-  const response = await fetch(`${API_BASE}/discover/jobs/from-resume`, {
+  const response = await fetchBackend('/discover/jobs/from-resume', {
     method: 'POST',
     body: formData,
   });
@@ -197,7 +210,7 @@ export const fetchVoiceStatus = () => apiRequest('/voice/status', 'GET');
 export const fetchVoices = () => apiRequest('/voice/voices', 'GET');
 
 export async function synthesizeSpeech(text, { voiceId = null, modelId = null, signal = null } = {}) {
-  const response = await fetch(`${API_BASE}/voice/tts`, {
+  const response = await fetchBackend('/voice/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, voice_id: voiceId, model_id: modelId, format: 'mp3' }),
@@ -210,9 +223,17 @@ export async function synthesizeSpeech(text, { voiceId = null, modelId = null, s
 export async function transcribeAudio(audioBlob, filename = 'recording.webm', languageCode = null) {
   const form = new FormData();
   form.append('file', audioBlob, filename);
-  if (languageCode) form.append('language_code', languageCode);
-  const response = await fetch(`${API_BASE}/voice/stt`, { method: 'POST', body: form });
-  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice STT Error');
+  if (languageCode) {
+    form.append('language_code', languageCode);
+  }
+  const response = await fetchBackend('/voice/stt', {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Voice STT Error');
+  }
   return response.json();
 }
 
@@ -223,7 +244,13 @@ export async function voiceNavigateAudio(audioBlob, filename = 'nav.webm', withV
   const form = new FormData();
   form.append('file', audioBlob, filename);
   form.append('with_voice', String(withVoice));
-  const response = await fetch(`${API_BASE}/voice/navigate/audio`, { method: 'POST', body: form });
-  if (!response.ok) throw parseApiError(response.status, await response.text(), 'Voice Navigation Error');
+  const response = await fetchBackend('/voice/navigate/audio', {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw parseApiError(response.status, errText, 'Voice Navigation Error');
+  }
   return response.json();
 }

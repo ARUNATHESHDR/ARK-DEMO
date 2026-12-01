@@ -1,13 +1,14 @@
 import io
 import json
 import re
+from typing import Optional
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.orchestrator import run_agent
-from app.core.config import settings
 from app.core.database import get_db
 from app.models.db_models import TailoredResume
 from app.models.schemas import (
@@ -21,15 +22,38 @@ from app.services.resume_profile import is_error_placeholder
 router = APIRouter(prefix="/resume", tags=["Resume"])
 
 
-def parse_and_tailor(aimed_role: str, target_company: str, resume_text: str, github_username: str = "", leetcode_username: str = "", job_description=""):
-    if not settings.GROQ_API_KEY:
+def extract_text_from_upload(filename: str, contents: bytes, pdf_only: bool = False) -> str:
+    lower_name = (filename or "").lower()
+
+    if lower_name.endswith(".pdf"):
+        try:
+            reader = PdfReader(io.BytesIO(contents))
+            extracted_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {exc}") from exc
+    elif pdf_only and not lower_name.endswith(".txt"):
         raise HTTPException(
-            status_code=503,
-            detail="GROQ_API_KEY is not set in backend/.env. Configure it before tailoring and saving a resume to Tailored Vault.",
+            status_code=400,
+            detail="Unsupported file format. Please upload a PDF or TXT resume.",
         )
+    else:
+        extracted_text = contents.decode("utf-8", errors="ignore")
 
-    use_code_mode = bool((github_username or "").strip() or (leetcode_username or "").strip())
+    if not extracted_text.strip():
+        raise HTTPException(status_code=400, detail="The uploaded file contained no readable text.")
 
+    return extracted_text
+
+
+def parse_and_tailor(
+    aimed_role: str,
+    target_company: str,
+    resume_text: str,
+    github_username: str = "",
+    leetcode_username: str = "",
+    job_description: str = "",
+    use_code_mode: Optional[bool] = None,
+):
     prompt = f"""
 You are an elite Senior Staff SWE (20+ years experience).
 Tailor the candidate's uploaded resume for the role: "{aimed_role}" at target company: "{target_company or 'Top Tech'}".
@@ -63,17 +87,22 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
   "full_tailored_text": "The entire tailored resume formatted cleanly in markdown."
 }}
 """
+    has_profile_handles = bool(github_username.strip() or leetcode_username.strip())
+    code_mode_for_run = use_code_mode if has_profile_handles else False
     raw_output = run_agent(
         prompt=prompt,
         skills=["resume_tailor", "researcher"],
-        use_code_mode=use_code_mode,
+        use_code_mode=code_mode_for_run,
     )
-
-    if is_error_placeholder(raw_output):
-        raise HTTPException(
-            status_code=502,
-            detail=f"Resume tailoring agent failed instead of generating Markdown: {raw_output}",
-        )
+    agent_failure_prefixes = (
+        "LLM request failed",
+        "GEMINI_API_KEY is not set",
+        "Agent reached max iterations without a final response.",
+        "Agent requested another tool call after the two allowed Code Mode execution rounds.",
+        "Agent reached the Code Mode request limit without a final response.",
+    )
+    if raw_output.startswith(agent_failure_prefixes) or is_error_placeholder(raw_output):
+        raise HTTPException(status_code=502, detail=raw_output)
 
     json_match = re.search(r"\{.*\}", raw_output, re.DOTALL)
     data = {}
@@ -82,13 +111,6 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
             data = json.loads(json_match.group(0))
         except Exception:
             pass
-
-    if not data or not (data.get("full_tailored_text") or "").strip():
-        if not raw_output.strip() or is_error_placeholder(raw_output):
-            raise HTTPException(
-                status_code=502,
-                detail="Resume tailoring agent returned empty or invalid output instead of Markdown.",
-            )
 
     summary_orig = data.get("summary_original") or resume_text[:120] + "..."
     summary_tail = data.get("summary_tailored") or f"Results-driven engineer focused on {aimed_role} with strong problem solving."
@@ -124,6 +146,7 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
         github_username=req.github_username or "",
         leetcode_username=req.leetcode_username or "",
         job_description=req.job_description or "",
+        use_code_mode=req.use_code_mode,
     )
 
     record = TailoredResume(
@@ -137,7 +160,7 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
             "added_skills": result["added_skills"],
             "skill_gaps": result["skill_gaps"],
             "bullet_improvements": result["bullet_improvements"],
-            "suggestions": [s.model_dump() for s in result["suggestions"]],
+            "suggestions": [s.dict() for s in result["suggestions"]],
             "full_tailored_text": result["full_tailored_text"],
         }),
     )
@@ -159,34 +182,6 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
     )
 
 
-def extract_text_from_upload(filename: str, contents: bytes, pdf_only: bool = False) -> str:
-    """Extract readable text from an uploaded resume file (PDF or plain text)."""
-    lower_name = (filename or "").lower()
-    extracted_text = ""
-
-    if lower_name.endswith(".pdf"):
-        try:
-            reader = PdfReader(io.BytesIO(contents))
-            for page in reader.pages:
-                extracted_text += (page.extract_text() or "") + "\n"
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not parse PDF: {str(e)}")
-    elif pdf_only and not lower_name.endswith(".txt"):
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported file format. Please upload your original resume as a PDF file.",
-        )
-    else:
-        extracted_text = contents.decode("utf-8", errors="ignore")
-
-    if not extracted_text.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded file contained no selectable text. If this is a scanned PDF, please upload a text-based PDF.",
-        )
-    return extracted_text
-
-
 @router.post("/upload")
 async def upload_resume_file(
     file: UploadFile = File(...),
@@ -194,6 +189,7 @@ async def upload_resume_file(
     target_company: str = Form(""),
     github_username: str = Form(""),
     leetcode_username: str = Form(""),
+    use_code_mode: Optional[bool] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
@@ -217,6 +213,7 @@ async def upload_resume_file(
         resume_text=extracted_text,
         github_username=github_username,
         leetcode_username=leetcode_username,
+        use_code_mode=use_code_mode,
     )
 
     record = TailoredResume(
@@ -230,7 +227,7 @@ async def upload_resume_file(
             "added_skills": result["added_skills"],
             "skill_gaps": result["skill_gaps"],
             "bullet_improvements": result["bullet_improvements"],
-            "suggestions": [s.model_dump() for s in result["suggestions"]],
+            "suggestions": [s.dict() for s in result["suggestions"]],
             "full_tailored_text": result["full_tailored_text"],
         }),
     )
@@ -252,20 +249,12 @@ async def get_resume_history(db: AsyncSession = Depends(get_db)):
     rows = result.scalars().all()
     history = []
     for r in rows:
-        try:
-            parsed = json.loads(r.tailored_json) if r.tailored_json else {}
-        except Exception:
-            parsed = {}
-        if not isinstance(parsed, dict):
-            parsed = {}
-        full_md = parsed.get("full_tailored_text")
-        has_valid_markdown = isinstance(full_md, str) and bool(full_md.strip()) and not is_error_placeholder(full_md)
+        parsed = json.loads(r.tailored_json) if r.tailored_json else {}
         history.append({
             "id": r.id,
             "aimed_role": r.aimed_role,
             "target_company": r.target_company,
             "created_at": r.created_at.isoformat(),
-            "has_valid_markdown": has_valid_markdown,
             **parsed,
         })
     return history
@@ -274,10 +263,7 @@ async def get_resume_history(db: AsyncSession = Depends(get_db)):
 @router.post("/save")
 async def save_custom_tailored_resume(req: SaveTailoredResumeRequest, db: AsyncSession = Depends(get_db)):
     if is_error_placeholder(req.tailored_text):
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot save empty or error-placeholder text as a Tailored Vault Markdown resume.",
-        )
+        raise HTTPException(status_code=400, detail="Cannot save empty or error-placeholder text as a Tailored Vault Markdown resume.")
     record = TailoredResume(
         aimed_role=req.aimed_role,
         target_company=req.target_company or "",

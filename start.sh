@@ -59,11 +59,11 @@ if [ ! -f "$BACKEND_DIR/.env" ]; then
   fi
   cp "$BACKEND_DIR/.env.example" "$BACKEND_DIR/.env"
   echo "Created backend/.env from .env.example."
-  echo "Reminder: add your ELEVENLABS_API_KEY and GROQ_API_KEY in backend/.env."
+  echo "Reminder: add your GEMINI_API_KEY and ELEVENLABS_API_KEY in backend/.env."
 fi
 
-if grep -q "your_groq_api_key" "$BACKEND_DIR/.env" 2>/dev/null; then
-  echo "Warning: GROQ_API_KEY in backend/.env still has the placeholder value."
+if grep -q "your_gemini_api_key" "$BACKEND_DIR/.env" 2>/dev/null; then
+  echo "Warning: GEMINI_API_KEY in backend/.env still has the placeholder value."
 fi
 
 if grep -q "your_elevenlabs_api_key_here" "$BACKEND_DIR/.env" 2>/dev/null; then

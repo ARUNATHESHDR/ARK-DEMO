@@ -115,7 +115,7 @@ async def resolve_navigation(transcript: str) -> Dict[str, Any]:
 
 
 async def _llm_route_fallback(text: str) -> str:
-    if not settings.GROQ_API_KEY:
+    if not settings.GEMINI_API_KEY:
         return "courses"
     prompt = (
         "Classify the user's navigation command into exactly one route key from this list: "
@@ -124,7 +124,7 @@ async def _llm_route_fallback(text: str) -> str:
         'Return ONLY JSON: {"route": "<key>"}'
     )
     try:
-        raw = await asyncio.to_thread(run_agent, prompt=prompt, skills=[], use_code_mode=False)
+        raw = await asyncio.to_thread(run_agent, prompt=prompt, skills=[])
         match = re.search(r"\{.*\}", raw or "", re.DOTALL)
         if match:
             parsed = json.loads(match.group(0))

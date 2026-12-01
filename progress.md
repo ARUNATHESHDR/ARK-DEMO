@@ -6,6 +6,12 @@ Current implementation updated: December 1, 2026
 
 This document combines a historical audit of the ARK codebase with the dated implementation update below. It distinguishes observed behavior from implemented-but-untested features and production gaps.
 
+## Gemini provider update — December 1, 2026
+
+- Agent requests now use Google's Gemini OpenAI-compatible endpoint with `GEMINI_API_KEY` and `GEMINI_MODEL`; Groq has been removed from runtime provider selection and dependencies.
+- Code Mode remains controlled by the shared runtime flag. When `CLOUDFLARE_CODEMODE_URL` is configured, execution is sent to the Worker; otherwise the local Python subprocess is used.
+- Groq references in the older audit sections below describe historical behavior only. The `.env` key was renamed without displaying its value; a valid Gemini API key from Google AI Studio is required.
+
 ## Implementation update — December 1, 2026
 
 This update supersedes the older Progress Tracker and Code Mode statements below where they conflict. The older audit remains a historical snapshot.
@@ -13,8 +19,8 @@ This update supersedes the older Progress Tracker and Code Mode statements below
 - The Progress page now accepts optional GitHub, LeetCode, HackerRank, and CodeChef usernames and fetches only after the user clicks **Proceed**.
 - `POST /tracker/progress` trims and skips blank handles, calls the existing SDK adapters directly, and upserts successful results into SQLite table `coding_profile_snapshots`, keyed by platform and username. Provider error results are returned but not stored.
 - `GET /tracker/profiles/{platform}/{username}` retrieves a saved snapshot. The endpoint is available to other API clients, but no account ownership/authentication exists; snapshots are shared by platform and username.
-- The tracker AI assessment has `use_code_mode=False`. Code Mode is a custom Groq `execute_python` subprocess tool, not MCP integration; resume tailoring is the route that enables it. The subprocess is not security-isolated, and token savings are not established.
-- Verification performed for this update: frontend production build passed. An in-memory SQLite API test with mocked provider functions passed for blank handles, trimming, all four platform snapshots, retrieval, upsert, and provider-error handling. This did not verify live external provider calls or Groq.
+- The tracker assessment uses the shared Code Mode setting. Successful profile snapshots remain global by platform and username; the app has no account ownership/authentication.
+- Verification performed for the tracker update: frontend production build passed. An in-memory SQLite API test with mocked provider functions passed for blank handles, trimming, all four platform snapshots, retrieval, upsert, and provider-error handling. This did not verify live external provider calls or Gemini.
 
 ## Current implementation update — December 1, 2026
 
@@ -33,7 +39,7 @@ From the repository root, the launch script is the simplest option:
 ```bash
 ./start.sh
 ```
-On Windows, run `start.bat`. The scripts prepare dependencies, create `backend/.env` from `.env.example` if needed, and start both services. Add API keys in `backend/.env` before using Groq or ElevenLabs features.
+On Windows, run `start.bat`. The scripts prepare dependencies, create `backend/.env` from `.env.example` if needed, and start both services. Add `GEMINI_API_KEY` and any other required provider keys in `backend/.env`.
 
 For manual startup, use two terminals from the repository root:
 
@@ -43,7 +49,7 @@ cd backend
 python3 -m venv .venv  # omit if the environment already exists
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # then add the required API keys
+cp .env.example .env  # then add GEMINI_API_KEY and other required API keys
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -73,10 +79,10 @@ The frontend is at `http://localhost:5173`; backend API docs are at `http://loca
 
 ---
 
-### Feature 2: Code Mode Agent (custom Groq runner; not Cloudflare MCP Code Mode)
+### Feature 2: Code Mode Agent (Cloudflare Worker with local fallback)
 * **Status**: **Code execution observed; route reliability and isolation are limited**
 * **What is Real**:
-  * The Groq model is given a single execution tool `execute_python`.
+  * The Gemini model is given a single execution tool `execute_python`.
   * The LLM writes Python scripts that import `app.sdk.ark_tools` directly.
   * `backend/app/agents/sandbox.py` runs this script in a subprocess with `PYTHONPATH` set, executes it, captures stdout, and passes only the summary back to the model.
   * A prior standalone test observed generated Python call the LeetCode SDK helper and return a solved count.
@@ -89,7 +95,7 @@ The frontend is at `http://localhost:5173`; backend API docs are at `http://loca
 * **Status**: **REAL AI ENGINE, SIMPLIFIED FILE PARSING**
 * **What is Real**:
   * You can paste any text resume, specify an aimed role and company, and click "Tailor Resume".
-  * The Groq agent parses the resume and the route enables Code Mode; generated output is converted to the expected resume response shape. A prior route audit observed repeated tool calls and syntax errors, so reliable tool execution on this route is not established.
+  * The Gemini agent parses the resume and the route enables Code Mode; generated output is converted to the expected resume response shape. A prior route audit observed repeated tool calls and syntax errors, so reliable tool execution on this route is not established.
   * Tailored resumes are stored in SQLite database `ark.db`.
   * You can download the tailored resume as a `.md` file.
 * **What is Faked / Simplified**:
@@ -101,7 +107,7 @@ The frontend is at `http://localhost:5173`; backend API docs are at `http://loca
 ### Feature 4: Mock Interview with Voice
 * **Status**: **AI interview flow implemented; ElevenLabs voice requires configuration and live service behavior remains unverified**
 * **What is Real**:
-  * Dynamically queries the Groq LLM to generate 3 company-specific questions (Google, Amazon, Stripe, etc.) for Coding, System Design, or Behavioral.
+  * Dynamically queries Gemini to generate 3 company-specific questions (Google, Amazon, Stripe, etc.) for Coding, System Design, or Behavioral.
   * Answer evaluation is 100% live: the LLM analyzes your answer, provides strengths/weaknesses, scores it out of 10, and renders a final Bar Raiser report.
   * Microphone recording uses `MediaRecorder` and sends audio to `/voice/stt`; route/voice commands use `/voice/navigate/audio`.
   * Speech output uses `/voice/tts` and audio returned by the interview API. A valid `ELEVENLABS_API_KEY` is required; live ElevenLabs playback was not verified in the latest checks.

@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import discovery, interview, resume, tracker, voice
+from app.api.routes import discovery, interview, metrics, resume, tracker, voice
 from app.core.database import init_db
 
 
@@ -27,6 +27,7 @@ app.include_router(interview.router)
 app.include_router(discovery.router)
 app.include_router(tracker.router)
 app.include_router(voice.router)
+app.include_router(metrics.router)
 
 
 @app.get("/health")

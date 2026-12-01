@@ -2,7 +2,7 @@
 
 ## 1. Directory Structure
 
-The project separates the FastAPI web tier, Groq agent orchestration, the Code Mode subprocess runner, platform SDKs, and standalone Model Context Protocol (MCP) servers. The subprocess runner is not a security-isolated sandbox:
+The project separates the FastAPI web tier, Gemini agent orchestration, the Code Mode runner, platform SDKs, and standalone Model Context Protocol (MCP) servers. The local subprocess runner is not a security-isolated sandbox:
 
 ```text
 Ark/
@@ -22,7 +22,7 @@ Ark/
 │   │   │   └── voice.py                # ElevenLabs audio services and route navigation
 │   │   │
 │   │   ├── agents/                     # Multi-agent orchestration & Code Mode
-│   │   │   ├── orchestrator.py         # Groq LLM agent loop with single-tool code dispatch
+│   │   │   ├── orchestrator.py         # Gemini LLM agent loop with single-tool code dispatch
 │   │   │   ├── sandbox.py              # Timed subprocess runner for Code Mode scripts (not isolated)
 │   │   │   └── skills/                 # Agent system prompts (markdown format)
 │   │   │       ├── interviewer.md      # 20+ years recruitment bar-raiser persona
@@ -51,7 +51,7 @@ Ark/
 │   │       ├── config.py               # Pydantic BaseSettings (.env reader)
 │   │       └── database.py             # aiosqlite engine & sessionmaker
 │   │
-│   ├── requirements.txt                # FastAPI, Groq, HTTP, PDF, and database dependencies
+│   ├── requirements.txt                # FastAPI, HTTP, PDF, and database dependencies
 │   └── ark.db                          # Local SQLite database
 │
 └── frontend/
@@ -84,15 +84,15 @@ Ark/
 
 ## 2. Current Application Integration
 
-- The Progress page accepts optional GitHub, LeetCode, HackerRank, and CodeChef usernames. `POST /tracker/progress` fetches only nonblank handles, saves successful results to SQLite in `coding_profile_snapshots`, and returns them with an AI assessment. The assessment calls Groq with Code Mode disabled.
+- The Progress page accepts optional GitHub, LeetCode, HackerRank, and CodeChef usernames. `POST /tracker/progress` fetches only nonblank handles, saves successful results to SQLite in `coding_profile_snapshots`, and returns them with a Gemini assessment.
 - `GET /tracker/profiles/{platform}/{username}` returns a saved snapshot for another API client to consume. Snapshots are shared by platform and username; there is no authenticated-user ownership.
 - `POST /discover/jobs` searches live listings from Himalayas, Arbeitnow, and Jobicy and supports keyword/location/remote filters plus optional skill/preference ranking. `POST /discover/jobs/from-resume` extracts skills and keywords from a PDF or TXT resume and ranks matching listings. If every provider fails, the API returns HTTP 502; partial provider failures are logged while available results are returned.
 - The Jobs page is linked from the sidebar and the Landing page's **Find jobs** shortcut. The UI shows match scores and opens valid external posting URLs. Voice navigation also recognizes job-search commands.
-- Code Mode is a custom Groq `execute_python` tool loop, currently enabled by resume tailoring. It is not connected to the MCP servers below. Its Python subprocess has a timeout but is not a security-isolated sandbox.
+- The agent uses Google's Gemini OpenAI-compatible endpoint with `GEMINI_API_KEY` and `GEMINI_MODEL`. Code Mode is a custom `execute_python` tool loop and is not connected to the MCP servers below. When `CLOUDFLARE_CODEMODE_URL` is set, execution is sent to the configured Worker; otherwise the local timed Python subprocess is used and is not security-isolated.
 
 ## 3. Standalone MCP Servers
 
-The MCP server modules are located in `backend/app/mcp_servers/`. They are separate from the FastAPI request flow and the Groq Code Mode runner. The MCP package is not listed in `backend/requirements.txt`; install/configure that dependency separately before attempting to run these modules with an external client.
+The MCP server modules are located in `backend/app/mcp_servers/`. They are separate from the FastAPI request flow and the Gemini Code Mode runner. The MCP package is not listed in `backend/requirements.txt`; install/configure that dependency separately before attempting to run these modules with an external client.
 
 ### 1. `coding_profiles_mcp.py`
 Exposes 4 live MCP tools:

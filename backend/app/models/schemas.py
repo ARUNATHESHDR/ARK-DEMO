@@ -37,6 +37,7 @@ class ResumeTailorRequest(BaseModel):
     github_username: Optional[str] = None
     leetcode_username: Optional[str] = None
     job_description: Optional[str] = ""
+    use_code_mode: Optional[bool] = None
 
 
 class SuggestionItem(BaseModel):
@@ -111,6 +112,7 @@ class DiscoveryRequest(BaseModel):
     query: str
     aimed_role: Optional[str] = None
     platform: Optional[str] = None
+    location: Optional[str] = Field(default=None, max_length=120)
 
 # ---- Job Search ----
 class JobSearchRequest(BaseModel):
