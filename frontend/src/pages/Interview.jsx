@@ -55,7 +55,19 @@ export default function Interview() {
   if (seedRef.current === null) seedRef.current = readSeed()
   const seed = seedRef.current
 
-  const { speaking, muted, setMuted, speak, speakAudioBase64, stop, getLevel, voiceStatus } = useVoice()
+  const {
+    speaking,
+    muted,
+    setMuted,
+    speak,
+    speakAudioBase64,
+    playPendingAudio,
+    canReplayAudio,
+    stop,
+    getLevel,
+    voiceStatus,
+    error: voiceError,
+  } = useVoice()
   const {
     supported,
     listening,
@@ -380,7 +392,7 @@ export default function Interview() {
                 <Orb size={28} state={speaking ? 'talking' : 'idle'} palette="blue" getLevel={getLevel} />
                 <div className="who">
                   <b>{co} · {TYPE[roundType] || roundType} Round</b>
-                  <small>{status}</small>
+                  <small>{voiceError || status}</small>
                 </div>
               </div>
               <div className="hd-right">
@@ -405,6 +417,16 @@ export default function Interview() {
                 >
                   {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                 </button>
+                {canReplayAudio && (
+                  <button
+                    className="pbtn sq"
+                    onClick={playPendingAudio}
+                    aria-label="Play AI voice"
+                    title="Play AI voice"
+                  >
+                    <Play size={16} />
+                  </button>
+                )}
               </div>
             </header>
 

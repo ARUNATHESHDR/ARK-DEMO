@@ -15,10 +15,12 @@ export default function useSpeech() {
   const [speaking, setSpeaking] = useState(false)
   const [muted, setMutedState] = useState(false)
   const [error, setError] = useState('')
+  const [canReplayAudio, setCanReplayAudio] = useState(false)
 
   const mutedRef = useRef(false)
   const runRef = useRef(0)
   const audioRef = useRef(null)
+  const pendingAudioRef = useRef(null)
   const blobUrlRef = useRef(null)
   const abortRef = useRef(null)
   const audioCtxRef = useRef(null)
@@ -69,6 +71,8 @@ export default function useSpeech() {
   const stop = useCallback(() => {
     runRef.current++
     cleanupAudio()
+    pendingAudioRef.current = null
+    setCanReplayAudio(false)
     setSpeaking(false)
   }, [cleanupAudio])
 
@@ -123,11 +127,31 @@ export default function useSpeech() {
     setSpeaking(true)
     try {
       await audio.play()
-    } catch {
-      // Browser autoplay restriction or interrupted playback
+      pendingAudioRef.current = null
+      setCanReplayAudio(false)
+    } catch (err) {
+      if (err?.name === 'NotAllowedError') {
+        pendingAudioRef.current = blob
+        setCanReplayAudio(true)
+        setError('Browser blocked automatic playback. Click Play AI voice.')
+      } else {
+        setError(err?.message || 'Could not play ElevenLabs audio stream.')
+      }
       finish()
     }
   }, [cleanupAudio])
+
+  const playPendingAudio = useCallback(async () => {
+    const blob = pendingAudioRef.current
+    if (!blob || mutedRef.current) return
+    runRef.current++
+    cleanupAudio()
+    const id = runRef.current
+    setError('')
+    setCanReplayAudio(false)
+    setSpeaking(true)
+    await playBlob(blob, id)
+  }, [cleanupAudio, playBlob])
 
   const speak = useCallback(async (text, opts = {}) => {
     stop()
@@ -191,5 +215,16 @@ export default function useSpeech() {
     }
   }, [stop])
 
-  return { speaking, muted, setMuted, speak, speakAudioBase64, stop, getLevel, error }
+  return {
+    speaking,
+    muted,
+    setMuted,
+    speak,
+    speakAudioBase64,
+    playPendingAudio,
+    canReplayAudio,
+    stop,
+    getLevel,
+    error,
+  }
 }
