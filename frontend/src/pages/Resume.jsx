@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
-import { Check, Download, RefreshCw, Upload, FileText, Sparkles } from 'lucide-react'
+import { Check, Download, RefreshCw, Upload, FileText, Sparkles, Mic } from 'lucide-react'
 import usePond from '../hooks/usePond.js'
 import { uploadAndTailorResume } from '../api.js'
 
@@ -115,6 +115,22 @@ export default function Resume() {
     a.click()
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
+  }
+    const practiceInterview = () => {
+    if (!tailoredData) return
+    const seed = {
+      role: role.trim(),
+      company: targetCompany.trim(),
+      resume: (extractedText || '').slice(0, 6000),
+      skill_gaps: tailoredData.skill_gaps || [],
+      at: Date.now(),
+    }
+    try {
+      localStorage.setItem('ark_interview_seed', JSON.stringify(seed))
+    } catch (e) {
+      // storage blocked: the interview page will simply open empty
+    }
+    window.location.hash = '#interview'
   }
 
   const done = !!tailoredData
@@ -439,7 +455,14 @@ export default function Resume() {
             )}
 
             {done && (
-              <div className="dl" style={{ marginTop: '16px', display: 'flex', gap: '8px' }}>
+              <div className="dl" style={{ marginTop: '16px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button
+                  className="pbtn dark"
+                  onClick={practiceInterview}
+                  style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                >
+                  <Mic size={14} /> Practice interview for this resume
+                </button>
                 <a href="#vault" className="pbtn ghost" style={{ flex: 1, textAlign: 'center' }}>
                   View in Vault
                 </a>
