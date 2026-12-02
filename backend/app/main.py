@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import discovery, interview, metrics, observability, resume, tracker, voice
+from app.api.routes import discovery, interview, metrics, observability, resume, tracker, voice, whackiest
 from app.api.routes.observability import record_request_event
 from app.core.database import init_db
 
@@ -32,6 +32,7 @@ app.include_router(tracker.router)
 app.include_router(voice.router)
 app.include_router(metrics.router)
 app.include_router(observability.router)
+app.include_router(whackiest.router)
 
 
 @app.middleware("http")
