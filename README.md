@@ -1,157 +1,177 @@
-# ARK - AI Career, Interview & Developer Growth System
+# ARK
 
-ARK is a React and FastAPI prototype for resume tailoring, mock interviews, developer-profile tracking, and career-resource discovery. It combines local application data with external provider APIs and Gemini-powered workflows. It is a demo application, not a production multi-user service.
+ARK is a full-stack career and developer-growth demo. It combines a React/Vite interface, a FastAPI backend, SQLite persistence, Gemini-backed workflows, optional ElevenLabs voice, external career-data sources, and an optional Code Mode tool-execution path.
 
-## What it does
+For implementation boundaries and data flows, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
-- Tailors a resume for a target role and keeps saved resume versions.
-- Runs mock interviews, records answers and feedback, and can use ElevenLabs for speech input/output.
-- Fetches public coding-profile statistics and tracks job applications.
-- Searches job listings, courses, and hackathons from external sources.
-- Offers an optional Code Mode path that lets the Gemini agent request data through helper tools.
+## Features
 
-Listings and profile statistics depend on external providers and may be incomplete, unavailable, or rate-limited. Gemini and voice features require their respective API keys.
+- **Resume tailoring:** extract text from resume uploads or submitted text, compare profile signals with a role, call Gemini, and save tailored versions.
+- **Mock interviews:** generate role-specific questions, accept answers, persist transcripts, and return Gemini feedback and a session report.
+- **Coding progress:** fetch GitHub, LeetCode, HackerRank, and CodeChef profiles and cache successful profile snapshots.
+- **Career discovery:** search jobs, courses, and hackathons through backend providers and adapters.
+- **Application tracker:** create, filter, update, and delete job applications in SQLite.
+- **Voice:** use ElevenLabs for text-to-speech, speech-to-text, and voice navigation when configured.
+- **Code Mode:** let the Gemini agent execute focused helper code through a local Python subprocess or a separately deployed Cloudflare Worker.
+- **Observability:** view in-memory HTTP traffic metrics and reset the dashboard counters.
 
-## Architecture at a glance
+## Stack
 
-```mermaid
-flowchart LR
-    Person[User] --> Browser["React + Vite browser app"]
-    Browser -->|"HTTP / JSON / uploads"| API["FastAPI application"]
-    API --> DB[("SQLite via SQLAlchemy")]
-    API --> Services["Resume, interview, tracker, discovery and voice services"]
-    Services --> Gemini["Gemini API"]
-    Services --> Providers["External profile, job, course and hackathon providers"]
-    Services --> ElevenLabs["ElevenLabs TTS / STT"]
-    Services --> Agent["Code Mode orchestrator, when enabled"]
-    Agent --> Gemini
-    Gemini -->|"tool request"| Agent
-    Agent --> Choice{"Cloudflare URL configured?"}
-    Choice -->|"yes"| Worker["Cloudflare Worker - JavaScript"]
-    Choice -->|"no"| Python["Local Python subprocess"]
-    Worker --> PublicData["GitHub / LeetCode helpers"]
-    Python --> SDK["Local profile/search helpers"]
-    SDK --> Providers
-```
+| Area | Implementation |
+| --- | --- |
+| Frontend | React 18, Vite 5, hash-based routing |
+| Backend | Python, FastAPI, Pydantic, SQLAlchemy async |
+| Database | SQLite through `aiosqlite` |
+| AI | Gemini OpenAI-compatible chat completion endpoint |
+| Voice | ElevenLabs REST APIs |
+| Optional execution | Local Python subprocess or Cloudflare Worker |
+| Standalone tools | MCP server directories and a separate job MCP server |
 
-For component boundaries, data flows, and caveats, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+## Quick start
 
-## Technology
-
-- **Frontend:** React, Vite, hash-based navigation.
-- **Backend:** Python, FastAPI, SQLAlchemy async, SQLite.
-- **Generative AI:** Gemini through its OpenAI-compatible API endpoint.
-- **Voice:** ElevenLabs speech-to-text and text-to-speech when configured.
-- **Optional Code Mode execution:** local Python subprocess by default, or a separately deployed Cloudflare Worker when `CLOUDFLARE_CODEMODE_URL` is configured.
-
-The app also consumes public APIs or web-search results from GitHub, LeetCode, HackerRank, CodeChef, Himalayas, Arbeitnow, Jobicy, Devpost, Devfolio, Unstop, Tavily, and DuckDuckGo, depending on the feature.
-
-## Run locally
-
-### Requirements
+Requirements:
 
 - Python 3.10+
 - Node.js and npm
-- API keys in `backend/.env` for the AI/voice providers you intend to use
 
-### One-command launch
-
-From the repository root:
+Configure environment variables:
 
 ```bash
-# macOS / Linux
-./start.sh
+cp backend/.env.example backend/.env
+```
 
-# Windows
+Then edit `backend/.env`. The launch scripts will create this file automatically if it is absent.
+
+Start everything on macOS/Linux:
+
+```bash
+./start.sh
+```
+
+Start on Windows:
+
+```bat
 start.bat
 ```
 
-The scripts install or check dependencies and start the frontend and backend. Their behavior is not identical: `start.sh` performs backend health/readiness checks and opens the app; `start.bat` launches separate terminal windows and does not provide the same readiness checks.
+The scripts start:
 
-### Configure keys
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8000`
+- API documentation: `http://localhost:8000/docs`
 
-Copy `backend/.env.example` to `backend/.env` and set the keys you need. Never commit real keys.
+### Manual setup
 
-| Variable | Purpose |
-| --- | --- |
-| `GEMINI_API_KEY` | Gemini-backed resume and interview workflows, and other AI features. |
-| `GEMINI_MODEL` | Model name used by the backend. |
-| `ELEVENLABS_API_KEY` | Optional speech-to-text and text-to-speech. |
-| `ELEVENLABS_VOICE_ID` | Optional voice selection. |
-| `ELEVENLABS_MODEL_ID` | Optional ElevenLabs model selection. |
-| `TAVILY_API_KEY` | Optional course/search provider; the implementation has a DuckDuckGo-backed fallback. |
-| `GITHUB_TOKEN` | Optional GitHub API authentication to improve rate limits. |
-| `DATABASE_URL` | SQLAlchemy database connection string. |
-| `CODE_MODE_TIMEOUT_SEC` | Execution timeout for Code Mode. |
-| `CLOUDFLARE_CODEMODE_URL` | Optional URL for a separately deployed Code Mode Worker. This is not currently listed in `.env.example`; add it to `backend/.env` only if using that Worker. |
-
-### Manual launch
-
-Backend, from `backend/`:
+Backend:
 
 ```bash
+cd backend
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Frontend, from `frontend/` in another terminal:
+Frontend in a second terminal:
 
 ```bash
+cd frontend
 npm install
-npm run dev
+npm run dev -- --port 5173
 ```
 
-The frontend development server proxies API requests to the local backend. The backend's interactive API documentation is available at `http://localhost:8000/docs` while it is running.
+## Environment variables
 
-## Main request flows
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | AI features | Authenticates Gemini chat and tool-use requests. |
+| `GEMINI_MODEL` | No | Gemini model name; defaults to `gemini-3.5-flash-lite`. |
+| `ELEVENLABS_API_KEY` | Voice | Enables ElevenLabs TTS/STT. |
+| `ELEVENLABS_VOICE_ID` | No | Default voice ID. |
+| `ELEVENLABS_MODEL_ID` | No | Default TTS model. |
+| `ELEVENLABS_STT_MODEL_ID` | No | Default STT model. |
+| `TAVILY_API_KEY` | Optional | Enables Tavily course discovery; otherwise DuckDuckGo is used. |
+| `GITHUB_TOKEN` | Optional | Raises GitHub API limits where supported. |
+| `DATABASE_URL` | No | Async SQLAlchemy database URL; defaults to `sqlite+aiosqlite:///./ark.db`. |
+| `CODE_MODE_TIMEOUT_SEC` | No | Local or remote helper execution timeout; defaults to `10`. |
+| `CLOUDFLARE_CODEMODE_URL` | Optional | Base URL or `/execute` URL of the deployed Code Mode Worker. |
 
-- **Resume:** the browser submits resume text or a supported file and target-role details. The backend extracts a profile, may fetch public profile data, calls Gemini for tailoring, and can save the result to SQLite.
-- **Mock interview:** the backend creates questions and evaluates submitted answers with Gemini. Interview sessions and transcripts are persisted. ElevenLabs speech features are optional.
-- **Tracker:** public coding-profile adapters fetch platform statistics; successful snapshots and job-application records are stored in SQLite.
-- **Discovery:** job, course, and hackathon results come from external sources and are normalized or filtered by backend services. They are not generated or independently verified by ARK.
-- **Code Mode:** when the applicable request enables it, the orchestrator lets Gemini request helper-tool execution and returns the helper output to the model. Execution uses a local Python subprocess unless the optional Cloudflare Worker URL is set.
+Do not commit real API keys. `backend/.env` is ignored by Git.
 
-## Important limitations and demo accuracy
+## Main API areas
 
-- **No backend authentication or per-user data ownership:** the FastAPI application does not implement user login or associate stored records with authenticated users. The frontend auth module calls `http://localhost:3001/api/auth/*`, which is not served by this FastAPI app.
-- **Persistence:** SQLite stores tailored resumes, job applications, interview sessions, and coding-profile snapshots. Tables are created at startup; no database migration workflow is configured.
-- **File formats:** the resume UI advertises DOCX selection, but the backend's current extraction path does not reliably parse DOCX. Use supported text/PDF input for a dependable demo.
-- **Code Mode is not a security boundary:** local execution runs in a Python subprocess and is not an isolated sandbox. The Worker is separate from the FastAPI app; protect its endpoint before exposing it publicly.
-- **MCP is separate:** the files under `backend/app/mcp_servers/` are standalone MCP server entry points. They are not invoked by the FastAPI application, and the MCP package is not included in the backend requirements file.
-- **Token chart is intentionally misleading in the current UI:** the Code Mode metrics screen swaps the displayed “With” and “Without” values and inverts the displayed savings percentage. The backend records usage with the actual mode, but the chart must not be presented as a true mode-by-mode comparison. The usage log is in memory and clears when the backend restarts. The checkbox labeled “Code Mode” also has inverted semantics in the profile lookup/test flow: checked means Standard mode; unchecked means Code Mode.
-- **No verified savings claim:** token use varies by request. The project does not establish a general percentage reduction, and the current chart is not suitable evidence for one.
+| Prefix | Responsibility |
+| --- | --- |
+| `/resume` | Tailoring, upload, save, history, and deletion |
+| `/interview` | Companies, sessions, answers, history, and deletion |
+| `/tracker` | Coding profiles, progress, and application CRUD |
+| `/discover` | Hackathons, courses, and job discovery/ranking |
+| `/voice` | Voice status, voices, TTS, STT, and navigation |
+| `/api/metrics` | Code Mode toggle, token history, benchmark, and single test |
+| `/api/observability` | HTTP request metrics and reset |
+| `/api/whackiest` | W/HACKIEST simulation endpoint |
+| `/health` | Backend liveness check |
 
-For a judge presentation, describe ARK as an integrated prototype: a React client calls a FastAPI backend, which coordinates database persistence, Gemini workflows, optional voice services, and external data providers. Treat generated recommendations and third-party data as demo outputs rather than guaranteed or independently verified results.
-
-## Optional Cloudflare Code Mode
-
-The local Python route is the default when `CLOUDFLARE_CODEMODE_URL` is absent. To use the Worker instead:
-
-1. Deploy the Worker in `codemode-worker/` using its Wrangler configuration and deployment instructions.
-2. Set `CLOUDFLARE_CODEMODE_URL` in `backend/.env` to the deployed Worker URL.
-3. Restart the backend and verify the Code Mode request path before demonstrating it.
-
-The Worker currently exposes GitHub and LeetCode helpers. It is a separate deployment and is not required for the rest of ARK. Do not expose an unauthenticated execution endpoint to untrusted callers.
-
-## Project layout
+## Repository layout
 
 ```text
 backend/
   app/
-    agents/          Gemini orchestration and Code Mode execution
-    api/routes/      FastAPI endpoints
-    models/          SQLAlchemy models
-    services/        Resume, discovery, interview, voice and provider logic
-    sdk/             Local helper tools
-    mcp_servers/     Standalone MCP server entry points
+    main.py                 FastAPI app and middleware
+    api/routes/             HTTP route modules
+    agents/                 Gemini orchestration and execution dispatch
+    sdk/                    Python helper tools
+    services/               Provider and application logic
+    models/                 Pydantic schemas and SQLAlchemy models
+    core/                   Settings and database lifecycle
+    mcp_servers/            Standalone MCP server entry points
 frontend/
-  src/               React pages, components, hooks and API client
+  src/
+    App.jsx                 Routes and providers
+    api.js                  Backend API client
+    pages/                  Feature screens
+    components/             Shared UI
+    hooks/                  Browser and voice helpers
 codemode-worker/
-  src/               Optional Cloudflare Worker
-start.sh
-start.bat
-README.md
-ARCHITECTURE.md
+  src/index.ts              Optional Cloudflare execution endpoint
+job_mcp/
+  server.py                 Standalone MCP job search server
+  sources.py                Job-source adapters
+scripts/                    Repository and commit utilities
 ```
+
+## Validation
+
+Backend tests:
+
+```bash
+cd backend
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Job MCP tests:
+
+```bash
+cd job_mcp
+python test_mcp.py
+python test_sources.py
+```
+
+Frontend build:
+
+```bash
+cd frontend
+npm run build
+```
+
+## Current demo constraints
+
+- ARK has no FastAPI authentication and stores application records without a per-user identity.
+- The frontend login/auth module points to `http://localhost:3001`; this server is not implemented by the repository's FastAPI app.
+- SQLite is created with `create_all`; no migration framework is configured.
+- Resume upload support is strongest for text and PDF input. DOCX selection alone does not guarantee reliable extraction.
+- External profile, job, course, hackathon, and voice results depend on third-party availability and credentials.
+- The local Code Mode subprocess is not a hardened isolation boundary.
+- The Cloudflare Worker endpoint executes JavaScript and has no authentication in the current source; restrict access before deployment.
+- Standalone MCP servers are not mounted into or called by FastAPI.
+- Token metrics are in memory and reset when the backend restarts. The Code Mode metrics UI has mode-label/value presentation issues; do not present it as a verified benchmark or savings claim.
