@@ -1,4 +1,4 @@
-import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck, Activity } from 'lucide-react'
+import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck, Activity, GitCommitHorizontal } from 'lucide-react'
 import Orb from './Orb.jsx'
 import useListen from '../hooks/useListen.js'
 import { useVoice } from '../voice.jsx'
@@ -15,6 +15,7 @@ const items = [
   ['courses', BookOpen, 'Courses'],
   ['hackathons', Trophy, 'Hackathons'],
   ['observability', Activity, 'Observability'],
+  ['whackiest', GitCommitHorizontal, 'wHACKiest'],
 ]
 
 export default function Sidebar({ page }) {
@@ -75,7 +76,7 @@ export default function Sidebar({ page }) {
             aria-label={label}
             title={label}
           >
-            <Icon size={24} />
+            <Icon size={16} />
           </a>
         ))}
       </div>
@@ -97,7 +98,7 @@ export default function Sidebar({ page }) {
         title={orbTitle}
       >
         <Orb
-          size={32}
+          size={26}
           state={orbState}
           palette={listening ? 'koi' : 'blue'}
           getLevel={listening ? getMicLevel : getSpeechLevel}
