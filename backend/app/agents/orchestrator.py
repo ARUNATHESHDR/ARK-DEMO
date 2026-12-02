@@ -126,7 +126,7 @@ def run_agent_with_metrics(
     total_tokens = 0
     llm_requests = 0
     tool_rounds = 0
-    max_tool_rounds = 2
+    max_tool_rounds = 5
 
     max_requests = max_tool_rounds + 1 if effective_code_mode else 1
     for _ in range(max_requests):

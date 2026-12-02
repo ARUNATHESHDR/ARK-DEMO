@@ -266,8 +266,8 @@ export default function CodeModeMetrics() {
 
       {(() => {
         const history = historicalMetrics?.history || [];
-        const withoutPts = history.filter((r) => !r.code_mode);
-        const withPts = history.filter((r) => r.code_mode);
+        const withoutPts = history.filter((r) => r.code_mode);
+        const withPts = history.filter((r) => !r.code_mode);
         const count = Math.max(withoutPts.length, withPts.length, 1);
         const maxVal = Math.max(
           ...withoutPts.map((r) => r.total_tokens || 0),
@@ -298,16 +298,6 @@ export default function CodeModeMetrics() {
           <div style={{ marginTop: 22, padding: 16, borderRadius: 10, border: '1px solid rgba(128,128,128,0.2)', background: 'rgba(128,128,128,0.04)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, fontSize: 12 }}>
               <strong>Token Usage Over Runs (X-Y Plot)</strong>
-              <div style={{ display: 'flex', gap: 14 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <i style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
-                  Without Code Mode
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <i style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
-                  With Code Mode
-                </span>
-              </div>
             </div>
             <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
               {[0, 0.25, 0.5, 0.75, 1].map((t) => {
