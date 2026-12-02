@@ -1,4 +1,4 @@
-import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck } from 'lucide-react'
+import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck, Activity } from 'lucide-react'
 import Orb from './Orb.jsx'
 import useListen from '../hooks/useListen.js'
 import { useVoice } from '../voice.jsx'
@@ -14,6 +14,7 @@ const items = [
   ['progress', TrendingUp, 'Progress'],
   ['courses', BookOpen, 'Courses'],
   ['hackathons', Trophy, 'Hackathons'],
+  ['observability', Activity, 'Observability'],
 ]
 
 export default function Sidebar({ page }) {
