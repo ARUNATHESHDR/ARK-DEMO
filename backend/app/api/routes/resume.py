@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator import run_agent
 from app.core.database import get_db
 from app.models.db_models import TailoredResume
-from app.sdk.ark_tools import web_search
+from app.services.web_search import web_search
 from app.models.schemas import (
     ResumeTailorRequest,
     ResumeTailorResponse,

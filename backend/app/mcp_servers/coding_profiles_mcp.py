@@ -4,12 +4,10 @@ Exposes tools for querying LeetCode, GitHub, HackerRank, and CodeChef statistics
 Compliant with Model Context Protocol (MCP) 2.x standard.
 """
 from mcp.server.mcpserver import MCPServer
-from app.sdk.ark_tools import (
-    get_github_stats,
-    get_leetcode_stats,
-    get_hackerrank_stats,
-    get_codechef_stats,
-)
+from app.services.codechef import get_codechef_stats
+from app.services.github import get_github_stats
+from app.services.hackerrank import get_hackerrank_stats
+from app.services.leetcode import get_leetcode_stats
 
 mcp = MCPServer("ARK Coding Profiles MCP Server")
 

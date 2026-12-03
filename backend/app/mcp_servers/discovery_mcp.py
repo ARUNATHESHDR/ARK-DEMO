@@ -4,7 +4,7 @@ Exposes tools for searching upcoming hackathons and professional courses/certifi
 Compliant with Model Context Protocol (MCP) 2.x standard.
 """
 from mcp.server.mcpserver import MCPServer
-from app.sdk.ark_tools import web_search
+from app.services.web_search import web_search
 
 mcp = MCPServer("ARK Discovery MCP Server")
 

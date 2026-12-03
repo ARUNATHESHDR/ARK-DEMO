@@ -17,12 +17,10 @@ from app.models.schemas import (
     TrackerRequest,
     TrackerResponse,
 )
-from app.sdk.ark_tools import (
-    get_codechef_stats,
-    get_github_stats,
-    get_hackerrank_stats,
-    get_leetcode_stats,
-)
+from app.services.codechef import get_codechef_stats
+from app.services.github import get_github_stats
+from app.services.hackerrank import get_hackerrank_stats
+from app.services.leetcode import get_leetcode_stats
 from app.services.job_service import is_valid_job_url
 
 router = APIRouter(prefix="/tracker", tags=["Progress & Application Tracker"])
