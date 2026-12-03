@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator import run_agent
 from app.core.database import get_db
 from app.models.db_models import TailoredResume
-from app.sdk.ark_tools import web_search
+from app.services.web_search import web_search
 from app.models.schemas import (
     ResumeTailorRequest,
     ResumeTailorResponse,
@@ -111,7 +111,6 @@ def parse_and_tailor(
     github_username: str = "",
     leetcode_username: str = "",
     job_description: str = "",
-    use_code_mode: Optional[bool] = None,
 ):
     roadmap_sources = _search_roadmap_sources(aimed_role)
     prompt = f"""
@@ -152,19 +151,14 @@ Return ONLY a valid JSON object (no markdown fences, pure JSON):
   "full_tailored_text": "The entire tailored resume formatted cleanly in markdown."
 }}
 """
-    has_profile_handles = bool(github_username.strip() or leetcode_username.strip())
-    code_mode_for_run = use_code_mode if has_profile_handles else False
     raw_output = run_agent(
         prompt=prompt,
         skills=["resume_tailor"],
-        use_code_mode=code_mode_for_run,
     )
     agent_failure_prefixes = (
         "LLM request failed",
         "GEMINI_API_KEY is not set",
         "Agent reached max iterations without a final response.",
-        "Agent requested another tool call after the two allowed Code Mode execution rounds.",
-        "Agent reached the Code Mode request limit without a final response.",
     )
     if raw_output.startswith(agent_failure_prefixes) or is_error_placeholder(raw_output):
         raise HTTPException(status_code=502, detail=raw_output)
@@ -212,7 +206,6 @@ async def tailor_resume(req: ResumeTailorRequest, db: AsyncSession = Depends(get
         github_username=req.github_username or "",
         leetcode_username=req.leetcode_username or "",
         job_description=req.job_description or "",
-        use_code_mode=req.use_code_mode,
     )
 
     record = TailoredResume(
@@ -257,7 +250,6 @@ async def upload_resume_file(
     target_company: str = Form(""),
     github_username: str = Form(""),
     leetcode_username: str = Form(""),
-    use_code_mode: Optional[bool] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
@@ -281,7 +273,6 @@ async def upload_resume_file(
         resume_text=extracted_text,
         github_username=github_username,
         leetcode_username=leetcode_username,
-        use_code_mode=use_code_mode,
     )
 
     record = TailoredResume(

@@ -17,12 +17,10 @@ from app.models.schemas import (
     TrackerRequest,
     TrackerResponse,
 )
-from app.sdk.ark_tools import (
-    get_codechef_stats,
-    get_github_stats,
-    get_hackerrank_stats,
-    get_leetcode_stats,
-)
+from app.services.codechef import get_codechef_stats
+from app.services.github import get_github_stats
+from app.services.hackerrank import get_hackerrank_stats
+from app.services.leetcode import get_leetcode_stats
 from app.services.job_service import is_valid_job_url
 
 router = APIRouter(prefix="/tracker", tags=["Progress & Application Tracker"])
@@ -134,7 +132,7 @@ Provide a crisp 3-4 sentence professional assessment:
 2. Point out specific gaps (e.g. more hard algorithms, more open-source PRs).
 3. Recommend their next 2 weekly study priorities.
 """
-    ai_report = run_agent(prompt=prompt, skills=["researcher"], use_code_mode=False)
+    ai_report = run_agent(prompt=prompt, skills=["researcher"])
 
     return TrackerResponse(
         github=gh,

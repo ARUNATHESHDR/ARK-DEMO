@@ -60,9 +60,6 @@ export default function TailoredVault() {
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>TAILORED RESUME VAULT</h1>
-          <span className="mcp-badge">
-            <i /> Database Tracked · SQLite Table <code>tailored_resumes</code>
-          </span>
         </header>
 
         <div className="split-view">

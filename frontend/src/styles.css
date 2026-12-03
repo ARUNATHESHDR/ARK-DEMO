@@ -83,9 +83,6 @@ big{font:400 44px/1 var(--px);margin-top:auto}big em{font:400 13px 'JetBrains Mo
 .pg-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .pg-head .px.sm{margin:0;min-height:0}
 .between{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.mcp-badge{display:inline-flex;align-items:center;gap:8px;font-size:11px;color:#555;background:rgba(255,255,255,.92);border:1px solid var(--ln);border-radius:999px;padding:5px 12px}
-.mcp-badge i{width:7px;height:7px;border-radius:50%;background:var(--moss);box-shadow:0 0 0 3px rgba(106,170,58,.2);flex:none}
-.mcp-badge.sm{padding:3px 9px;font-size:10px}
 .pg small{color:var(--mut)}
 .ask .pbtn{width:auto;height:auto;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;align-self:flex-start}
 .ask .pbtn.dark{background:#2a2a2a;color:#fff}

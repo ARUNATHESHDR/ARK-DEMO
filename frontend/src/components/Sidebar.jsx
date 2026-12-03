@@ -1,4 +1,4 @@
-import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, User, Briefcase, ClipboardCheck, Activity, GitCommitHorizontal } from 'lucide-react'
+import { Mountain, FileText, Mic, TrendingUp, BookOpen, Trophy, Archive, History, Briefcase, ClipboardCheck } from 'lucide-react'
 import Orb from './Orb.jsx'
 import useListen from '../hooks/useListen.js'
 import { useVoice } from '../voice.jsx'
@@ -14,8 +14,6 @@ const items = [
   ['progress', TrendingUp, 'Progress'],
   ['courses', BookOpen, 'Courses'],
   ['hackathons', Trophy, 'Hackathons'],
-  ['observability', Activity, 'Observability'],
-  ['whackiest', GitCommitHorizontal, 'wHACKiest'],
 ]
 
 export default function Sidebar({ page }) {
@@ -81,14 +79,6 @@ export default function Sidebar({ page }) {
         ))}
       </div>
       <span className="grow" />
-      <a
-        href="#login"
-        className={'rb' + (page === 'login' ? ' on' : '')}
-        aria-label="Profile"
-        title="Profile"
-      >
-        <User size={24} />
-      </a>
       <button
         type="button"
         className="orbtn rail-orb"

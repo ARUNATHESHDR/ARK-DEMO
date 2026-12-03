@@ -97,9 +97,6 @@ export default function Courses() {
       <div className="pg-in">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>COURSES & SKILLS</h1>
-          <span className="mcp-badge">
-            <i /> Course search · Coursera, Udemy, freeCodeCamp
-          </span>
         </header>
 
         <div className="crow">

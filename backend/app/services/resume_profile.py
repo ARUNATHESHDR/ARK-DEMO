@@ -145,7 +145,6 @@ ERROR_PLACEHOLDER_PREFIXES = (
     "groq_api_key is not set",
     "agent reached max iterations",
     "execution error",
-    "sandbox execution failure",
     "llm api error",
 )
 

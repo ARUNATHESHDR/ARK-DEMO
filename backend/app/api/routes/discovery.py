@@ -12,7 +12,7 @@ from app.api.routes.resume import extract_text_from_upload
 from app.core.database import get_db
 from app.models.db_models import TailoredResume
 from app.models.schemas import DiscoveryRequest, JobSearchRequest, VaultJobSearchRequest
-from app.sdk.ark_tools import web_search
+from app.services.web_search import web_search
 from app.services.job_service import search_jobs, rank_jobs, match_jobs_to_resume
 from app.services.resume_profile import extract_resume_profile, is_error_placeholder
 

@@ -64,9 +64,7 @@ export default function Resume() {
       formData.append('aimed_role', role)
       formData.append('target_company', targetCompany)
 
-      let reverseMode = false
       try {
-        reverseMode = localStorage.getItem('ark_use_code_mode') === 'true'
         const savedHandles = localStorage.getItem('ark_handles')
         if (savedHandles) {
           const parsed = JSON.parse(savedHandles)
@@ -76,7 +74,6 @@ export default function Resume() {
       } catch {
         // ignore
       }
-      formData.append('use_code_mode', String(!reverseMode))
 
       const res = await uploadAndTailorResume(formData)
       setTailoredData(res)
@@ -159,9 +156,6 @@ export default function Resume() {
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>RESUME TAILOR</h1>
-          <span className="mcp-badge">
-            <i /> ARK Senior SWE Agent · PDF &amp; TXT
-          </span>
         </header>
 
         <div className="rs-in">

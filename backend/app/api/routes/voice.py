@@ -36,7 +36,6 @@ ROUTE_LABELS = {
     "courses": "Courses & Skills",
     "jobs": "Job Discovery",
     "hackathons": "Hackathons",
-    "login": "Profile & Account",
 }
 
 KNOWN_COMPANIES = ("Google", "Amazon", "Stripe", "Microsoft", "Uber", "Meta", "Netflix", "Apple")
@@ -92,8 +91,6 @@ async def resolve_navigation(transcript: str) -> Dict[str, Any]:
         route = "jobs"
     elif re.search(r"\b(course|courses|learn|certification|udemy|coursera|freecodecamp|study|skill)\b", lower):
         route = "courses"
-    elif re.search(r"\b(login|sign\s*in|sign\s*up|signup|profile|account)\b", lower):
-        route = "login"
     elif re.search(r"\b(home|base\s*camp|landing|dashboard|main)\b", lower):
         route = "home"
     else:
@@ -119,7 +116,7 @@ async def _llm_route_fallback(text: str) -> str:
         return "courses"
     prompt = (
         "Classify the user's navigation command into exactly one route key from this list: "
-        "home, resume, vault, interview, interviews, progress, courses, jobs, hackathons, login.\n"
+        "home, resume, vault, interview, interviews, progress, courses, jobs, hackathons.\n"
         f"Command: {text[:300]}\n"
         'Return ONLY JSON: {"route": "<key>"}'
     )
