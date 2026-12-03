@@ -16,8 +16,6 @@ class Settings(BaseSettings):
     TAVILY_API_KEY: str = ""
     GITHUB_TOKEN: str = ""
     DATABASE_URL: str = "sqlite+aiosqlite:///./ark.db"
-    CODE_MODE_TIMEOUT_SEC: int = 10
-    CLOUDFLARE_CODEMODE_URL: str = ""
 
 
 settings = Settings()
