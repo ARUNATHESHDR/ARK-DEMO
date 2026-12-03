@@ -134,7 +134,7 @@ Provide a crisp 3-4 sentence professional assessment:
 2. Point out specific gaps (e.g. more hard algorithms, more open-source PRs).
 3. Recommend their next 2 weekly study priorities.
 """
-    ai_report = run_agent(prompt=prompt, skills=["researcher"], use_code_mode=False)
+    ai_report = run_agent(prompt=prompt, skills=["researcher"])
 
     return TrackerResponse(
         github=gh,

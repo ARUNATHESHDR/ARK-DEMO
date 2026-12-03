@@ -97,7 +97,6 @@ class ResumeRoadmapTests(unittest.TestCase):
         self.assertIn("Backend skills include APIs and databases.", prompt)
         self.assertIn("Must know database design.", prompt)
         self.assertEqual(run_agent.call_args.kwargs["skills"], ["resume_tailor"])
-        self.assertFalse(run_agent.call_args.kwargs["use_code_mode"])
         self.assertEqual(result["roadmap_sources"][0]["url"], "https://roadmap.sh/backend")
 
     @patch("app.api.routes.resume.run_agent", return_value=_agent_response())
