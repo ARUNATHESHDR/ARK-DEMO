@@ -246,20 +246,6 @@ export default function Progress() {
             </ul>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
-          <a
-            href="#codemode"
-            className="pbtn ghost"
-            style={{
-              textDecoration: 'none',
-              fontSize: '12px',
-              padding: '6px 12px',
-              borderRadius: '8px',
-            }}
-          >
-            Code Mode →
-          </a>
-        </div>
       </div>
 
       {selectedRepo && (

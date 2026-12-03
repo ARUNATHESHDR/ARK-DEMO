@@ -8,7 +8,6 @@ import Vault from './pages/Vault.jsx'
 import Interview from './pages/Interview.jsx'
 import InterviewHistory from './pages/InterviewHistory.jsx'
 import Progress from './pages/Progress.jsx'
-import CodeMode from './pages/CodeMode.jsx'
 import Observability from './pages/Observability.jsx'
 import Courses from './pages/Courses.jsx'
 import Login from './pages/Login.jsx'
@@ -24,7 +23,6 @@ export const ROUTES = {
   interview: Interview,
   interviews: InterviewHistory,
   progress: Progress,
-  codemode: CodeMode,
   observability: Observability,
   courses: Courses,
   hackathons: Hackathons,

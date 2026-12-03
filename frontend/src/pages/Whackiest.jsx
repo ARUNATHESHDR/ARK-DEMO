@@ -73,7 +73,6 @@ AI-powered career & interview platform.
 ## Architecture
 - \`backend/\` — FastAPI + SQLAlchemy
 - \`frontend/\` — React + Vite
-- \`codemode-worker/\` — Sandboxed code execution
 - \`job_mcp/\` — Job discovery MCP server
 
 ## Recent Highlights
