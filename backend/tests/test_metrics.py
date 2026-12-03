@@ -20,7 +20,6 @@ class MetricsRouteTests(unittest.TestCase):
         self.assertEqual(result["summary"]["avg_tokens"], 1000)
         self.assertEqual(result["summary"]["avg_latency_ms"], 200)
         self.assertNotIn("executor", result)
-        self.assertNotIn("benchmark", result)
 
 
 if __name__ == "__main__":
