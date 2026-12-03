@@ -1,38 +1,38 @@
 # ARK
 
-ARK is a full-stack career and developer-growth demo built with React, Vite, FastAPI, Gemini, SQLite, and optional ElevenLabs voice capabilities.
+ARK is a full-stack career preparation application with resume tailoring, mock interviews, coding-profile tracking, career discovery, application management, and optional voice navigation.
 
-## Features
+## Working Features
 
-- Resume parsing and role-specific tailoring
-- Mock coding, system-design, and behavioral interviews
-- GitHub, LeetCode, HackerRank, and CodeChef progress tracking
-- Job, course, and hackathon discovery
-- Job application tracking with statuses and notes
-- Saved resume history and resume-based job matching
-- Text and voice navigation
-- Repository commit categorization and README update simulation
-- HTTP observability and Gemini usage history
+- Tailor PDF or text resumes for a role or company using Gemini
+- Save and reopen tailored resumes
+- Search jobs from Himalayas, Arbeitnow, and Jobicy
+- Match resume skills to live job listings
+- Discover courses and hackathons
+- Track GitHub, LeetCode, HackerRank, and CodeChef profiles
+- Run coding, system-design, and behavioral interview sessions
+- Save, filter, and update job applications
+- Navigate ARK by text or ElevenLabs speech-to-text
+- Use ElevenLabs text-to-speech for interview and navigation responses
 
 ## Stack
 
-| Area | Implementation |
+| Area | Technology |
 | --- | --- |
-| Frontend | React 18, Vite 5, hash-based routing |
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy async |
-| Database | SQLite through aiosqlite |
-| AI | Gemini OpenAI-compatible chat completion API |
-| Voice | ElevenLabs REST APIs |
-| Standalone tools | Job MCP server and standalone profile/discovery MCP entry points |
+| Frontend | React 18, Vite 5 |
+| Backend | Python, FastAPI, Pydantic |
+| Database | SQLite through SQLAlchemy async and aiosqlite |
+| AI | Gemini OpenAI-compatible API |
+| Voice | ElevenLabs REST API |
 
-## Quick Start
+## Start
 
 Requirements:
 
 - Python 3.10+
 - Node.js and npm
 
-Create the backend environment file:
+Create the local environment file:
 
 ```bash
 cp backend/.env.example backend/.env
@@ -50,70 +50,54 @@ Windows:
 start.bat
 ```
 
-The launch scripts start:
+Services:
 
 - Frontend: `http://localhost:5173`
 - Backend: `http://localhost:8000`
-- API documentation: `http://localhost:8000/docs`
+- API docs: `http://localhost:8000/docs`
 
-## Environment Variables
+## Environment
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | AI features | Authenticates Gemini requests |
-| `GEMINI_MODEL` | No | Gemini model name |
-| `ELEVENLABS_API_KEY` | Voice | Enables ElevenLabs text-to-speech and speech-to-text |
-| `ELEVENLABS_VOICE_ID` | No | Default ElevenLabs voice |
-| `ELEVENLABS_MODEL_ID` | No | Default text-to-speech model |
-| `ELEVENLABS_STT_MODEL_ID` | No | Default speech-to-text model |
-| `TAVILY_API_KEY` | Optional | Enables Tavily web search |
-| `GITHUB_TOKEN` | Optional | Raises GitHub API limits |
-| `DATABASE_URL` | No | Async SQLAlchemy database URL |
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Enables Gemini interview and resume features |
+| `GEMINI_MODEL` | Overrides the Gemini model |
+| `ELEVENLABS_API_KEY` | Enables ElevenLabs voice features |
+| `ELEVENLABS_VOICE_ID` | Default voice |
+| `ELEVENLABS_MODEL_ID` | Text-to-speech model |
+| `ELEVENLABS_STT_MODEL_ID` | Speech-to-text model |
+| `TAVILY_API_KEY` | Optional course and roadmap search provider |
+| `GITHUB_TOKEN` | Optional GitHub API authentication |
+| `DATABASE_URL` | Optional SQLAlchemy database URL |
 
-Do not commit real API keys. `backend/.env` is ignored by Git.
+Do not commit real API keys.
 
-## API Areas
+## API
 
 | Prefix | Responsibility |
 | --- | --- |
-| `/resume` | Resume upload, tailoring, saved versions, and history |
+| `/resume` | PDF/text parsing, tailoring, saved resumes, and history |
 | `/interview` | Interview sessions, answers, reports, and history |
-| `/tracker` | Coding profiles and application CRUD |
-| `/discover` | Jobs, courses, and hackathon discovery |
+| `/tracker` | Coding profiles and applications |
+| `/discover` | Live jobs, courses, and hackathons |
 | `/voice` | Voice status, TTS, STT, and navigation |
-| `/api/metrics` | In-memory Gemini usage history |
-| `/api/observability` | HTTP request metrics and reset |
-| `/api/whackiest` | Commit convention and README update simulation |
 | `/health` | Backend liveness |
 
 ## Validation
-
-Backend tests:
 
 ```bash
 cd backend
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Job MCP tests:
-
-```bash
-cd job_mcp
-python test_mcp.py
-python test_sources.py
-```
-
-Frontend build:
-
 ```bash
 cd frontend
 npm run build
 ```
 
-## Current Demo Constraints
+## Demo Constraints
 
-- The backend has no authentication or per-user ownership.
-- SQLite is initialized with `create_all`; no migration framework is configured.
-- Live listings and platform profiles depend on third-party availability.
-- Gemini usage and HTTP observability data are stored in memory and reset when the backend restarts.
-- The standalone MCP servers are not mounted into FastAPI.
+- The demo has no authentication or per-user record isolation.
+- SQLite is created with `create_all`; no migration framework is configured.
+- External listing and profile results depend on provider availability.
+- Voice features require valid ElevenLabs credentials.

@@ -156,9 +156,6 @@ export default function Resume() {
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>RESUME TAILOR</h1>
-          <span className="mcp-badge">
-            <i /> ARK Senior SWE Agent · PDF &amp; TXT
-          </span>
         </header>
 
         <div className="rs-in">

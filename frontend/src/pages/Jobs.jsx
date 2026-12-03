@@ -407,9 +407,6 @@ export default function Jobs() {
       <div className="pg-in">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>FIND JOBS</h1>
-          <span className="mcp-badge">
-            <i /> Live Job Discovery · Keyword & Original Resume Match
-          </span>
         </header>
 
         {/* Feature 1: Keyword & Multi-Skill Job Search */}

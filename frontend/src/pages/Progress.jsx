@@ -126,9 +126,6 @@ export default function Progress() {
       <div className="pg-in" style={{ maxWidth: 'none', width: '100%', margin: '0 auto' }}>
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>YOUR CLIMB</h1>
-          <span className="mcp-badge">
-            <i /> Public profile sync · {loading ? 'fetching stats...' : `synced at ${syncedAt}`}
-          </span>
         </header>
 
         <div className="pgrid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>

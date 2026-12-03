@@ -9,10 +9,6 @@ from app.core.config import settings
 
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
 
-# In-memory log of token usage and latency for each agent run.
-TOKEN_USAGE_LOG: List[Dict[str, Any]] = []
-
-
 def load_skills(skill_names: List[str]) -> str:
     parts = []
     for name in skill_names:
@@ -40,7 +36,6 @@ def run_agent_with_metrics(
             "completed": False,
             "stop_reason": "missing_api_key",
         }
-        TOKEN_USAGE_LOG.append(record)
         return {
             "content": "GEMINI_API_KEY is not set in backend/.env.",
             "usage": record,
@@ -104,7 +99,6 @@ def run_agent_with_metrics(
             "completed": False,
             "stop_reason": "provider_error",
         }
-        TOKEN_USAGE_LOG.append(record)
         return {
             "content": f"LLM request failed (HTTP {exc.response.status_code}): {error_message}",
             "usage": record,
@@ -122,7 +116,6 @@ def run_agent_with_metrics(
             "completed": False,
             "stop_reason": "request_error",
         }
-        TOKEN_USAGE_LOG.append(record)
         return {"content": f"LLM request failed: {str(exc)}", "usage": record}
 
     latency_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -138,7 +131,6 @@ def run_agent_with_metrics(
         "completed": True,
         "stop_reason": "final_response",
     }
-    TOKEN_USAGE_LOG.append(record)
     content = data["choices"][0]["message"].get("content") or ""
     return {"content": content, "usage": record}
 

@@ -380,9 +380,6 @@ export default function Interview() {
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>MOCK INTERVIEW</h1>
-          <span className="mcp-badge">
-            <i /> {voiceStatus.configured ? 'ElevenLabs Voice · Live AI Interviewer' : 'ElevenLabs key missing in .env'}
-          </span>
         </header>
 
         <div className="ivx">

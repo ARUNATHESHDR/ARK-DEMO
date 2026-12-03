@@ -154,9 +154,6 @@ export default function Applications({ go }) {
       <div className="pg-in">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>APPLICATION TRACKER</h1>
-          <span className="mcp-badge">
-            <i /> {totalAll} saved job{totalAll === 1 ? '' : 's'} Â· SQLite persisted
-          </span>
         </header>
 
         {/* Search & Status Filters */}

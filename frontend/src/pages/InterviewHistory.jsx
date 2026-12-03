@@ -92,9 +92,6 @@ export default function InterviewHistory() {
       <div className="pg-in fixed">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>INTERVIEW HISTORY</h1>
-          <span className="mcp-badge">
-            <i /> Database Tracked · SQLite Table <code>interview_sessions</code>
-          </span>
         </header>
 
         <div className="split-view">

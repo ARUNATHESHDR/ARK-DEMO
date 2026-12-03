@@ -43,9 +43,6 @@ export default function Hackathons() {
       <div className="pg-in">
         <header className="pg-head">
           <h1 className="px sm" style={{ color: '#111' }}>FIND HACKATHONS</h1>
-          <span className="mcp-badge">
-            <i /> Live hackathon listings
-          </span>
         </header>
 
         <div className="ask hk-bar">
