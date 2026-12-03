@@ -7,12 +7,10 @@ import Vault from './pages/Vault.jsx'
 import Interview from './pages/Interview.jsx'
 import InterviewHistory from './pages/InterviewHistory.jsx'
 import Progress from './pages/Progress.jsx'
-import Observability from './pages/Observability.jsx'
 import Courses from './pages/Courses.jsx'
 import Hackathons from './pages/Hackathons.jsx'
 import Jobs from './pages/Jobs.jsx'
 import Applications from './pages/Applications.jsx'
-import Whackiest from './pages/Whackiest.jsx'
 
 export const ROUTES = {
   home: Landing,
@@ -21,12 +19,10 @@ export const ROUTES = {
   interview: Interview,
   interviews: InterviewHistory,
   progress: Progress,
-  observability: Observability,
   courses: Courses,
   hackathons: Hackathons,
   jobs: Jobs,
   applications: Applications,
-  whackiest: Whackiest,
 }
 const read = () => (location.hash.slice(1) in ROUTES ? location.hash.slice(1) : 'home')
 
